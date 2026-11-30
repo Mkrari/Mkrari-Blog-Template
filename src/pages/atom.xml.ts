@@ -1,6 +1,5 @@
-import { getImage } from "astro:assets";
-// import { getCollection } from "astro:content";
-import type { APIContext, ImageMetadata } from "astro";
+import { resolveFeedImages } from "@/utils/feed-images";
+import type { APIContext } from "astro";
 import MarkdownIt from "markdown-it";
 import { parse as htmlParser } from "node-html-parser";
 import sanitizeHtml from "sanitize-html";
@@ -10,11 +9,7 @@ import { getPostUrl } from "@/utils/url-utils";
 import { initPostIdMap } from "@/utils/permalink-utils";
 
 const markdownParser = new MarkdownIt();
-
-// get dynamic import of images as a map collection
-const imagesGlob = import.meta.glob<{ default: ImageMetadata }>(
-	"/src/content/**/*.{jpeg,jpg,png,gif,webp}", // include posts and assets
-);
+const { escapeHtml } = markdownParser.utils;
 
 export async function GET(context: APIContext) {
 	if (!context.site) {
@@ -32,91 +27,20 @@ export async function GET(context: APIContext) {
 
 	// 创建Atom feed头部
 	let atomFeed = `<?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <title>${siteConfig.title}</title>
-  <subtitle>${siteConfig.subtitle || "No description"}</subtitle>
-  <link href="${context.site}" rel="alternate" type="text/html"/>
-  <link href="${new URL("atom.xml", context.site)}" rel="self" type="application/atom+xml"/>
-  <id>${context.site}</id>
-  <updated>${new Date().toISOString()}</updated>
-  <language>${siteConfig.lang}</language>`;
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${escapeHtml(siteConfig.lang.replace(/_/g, "-"))}">
+  <title>${escapeHtml(siteConfig.title)}</title>
+  <subtitle>${escapeHtml(siteConfig.subtitle || "No description")}</subtitle>
+  <link href="${escapeHtml(context.site.href)}" rel="alternate" type="text/html"/>
+  <link href="${escapeHtml(new URL("atom.xml", context.site).href)}" rel="self" type="application/atom+xml"/>
+  <id>${escapeHtml(context.site.href)}</id>
+  <updated>${new Date().toISOString()}</updated>`;
 
 	for (const post of posts) {
 		// convert markdown to html string, ensure post.body is a string
 		const body = markdownParser.render(String(post.body ?? ""));
 		// convert html string to DOM-like structure
 		const html = htmlParser.parse(body);
-		// hold all img tags in variable images
-		const images = html.querySelectorAll("img");
-
-		for (const img of images) {
-			const src = img.getAttribute("src");
-			if (!src) continue;
-
-			// Handle content-relative images and convert them to built _astro paths
-			if (
-				src.startsWith("./") ||
-				src.startsWith("../") ||
-				(!src.startsWith("http") && !src.startsWith("/"))
-			) {
-				let importPath: string | null = null;
-
-				if (src.startsWith("./")) {
-					// Path relative to the post file directory
-					const prefixRemoved = src.slice(2);
-					// Check if this post is in a subdirectory (like bestimageapi/index.md)
-					const postPath = post.id; // This gives us the full path like "bestimageapi/index.md"
-					const postDir = postPath.includes("/")
-						? postPath.split("/")[0]
-						: "";
-
-					if (postDir) {
-						// For posts in subdirectories
-						importPath = `/src/content/posts/${postDir}/${prefixRemoved}`;
-					} else {
-						// For posts directly in posts directory
-						importPath = `/src/content/posts/${prefixRemoved}`;
-					}
-				} else if (src.startsWith("../")) {
-					// Path like ../assets/images/xxx -> relative to /src/content/
-					const cleaned = src.replace(/^\.\.\//, "");
-					importPath = `/src/content/${cleaned}`;
-				} else {
-					// Handle direct filename (no ./ prefix) - assume it's in the same directory as the post
-					const postPath = post.id; // This gives us the full path like "bestimageapi/index.md"
-					const postDir = postPath.includes("/")
-						? postPath.split("/")[0]
-						: "";
-
-					if (postDir) {
-						// For posts in subdirectories
-						importPath = `/src/content/posts/${postDir}/${src}`;
-					} else {
-						// For posts directly in posts directory
-						importPath = `/src/content/posts/${src}`;
-					}
-				}
-
-				const imageMod = await imagesGlob[importPath]?.()?.then(
-					(res) => res.default,
-				);
-				if (imageMod) {
-					const optimizedImg = await getImage({ src: imageMod });
-					img.setAttribute(
-						"src",
-						new URL(optimizedImg.src, context.site).href,
-					);
-				} else {
-					// Debug: log the failed import path
-					console.log(
-						`Failed to load image: ${importPath} for post: ${post.id}`,
-					);
-				}
-			} else if (src.startsWith("/")) {
-				// images starting with `/` are in public dir
-				img.setAttribute("src", new URL(src, context.site).href);
-			}
-		}
+		await resolveFeedImages(html, post.filePath, context.site);
 
 		// 添加Atom条目
 		const postUrl = new URL(getPostUrl(post), context.site).href;
@@ -126,15 +50,15 @@ export async function GET(context: APIContext) {
 
 		atomFeed += `
   <entry>
-    <title>${post.data.title}</title>
-    <link href="${postUrl}" rel="alternate" type="text/html"/>
-    <id>${postUrl}</id>
+    <title>${escapeHtml(post.data.title)}</title>
+    <link href="${escapeHtml(postUrl)}" rel="alternate" type="text/html"/>
+    <id>${escapeHtml(postUrl)}</id>
     <published>${post.data.published.toISOString()}</published>
     <updated>${post.data.updated?.toISOString() || post.data.published.toISOString()}</updated>
-    <summary>${post.data.description || ""}</summary>
-    <content type="html"><![CDATA[${content}]]></content>
+    <summary>${escapeHtml(post.data.description || "")}</summary>
+    <content type="html"><![CDATA[${content.replaceAll("]]>", "]]]]><![CDATA[>")}]]></content>
     <author>
-      <name>${profileConfig.name}</name>
+      <name>${escapeHtml(profileConfig.name)}</name>
     </author>`;
 
 		// 添加分类标签

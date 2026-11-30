@@ -95,8 +95,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
-const { remarkPluginFrontmatter } = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 
 const postSlug = removeFileExtension(entry.id);
 const directoryName = entry.data.tags?.[0]?.trim() || "相关文章";

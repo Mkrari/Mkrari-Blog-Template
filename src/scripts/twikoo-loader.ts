@@ -52,7 +52,11 @@ const loadScriptOnce = (src: string, key: string): Promise<void> => {
 			script.dataset.loaded = "true";
 			resolve();
 		}, { once: true });
-		script.addEventListener("error", reject, { once: true });
+		script.addEventListener("error", (event) => {
+			script.remove();
+			delete window[promiseKey];
+			reject(event);
+		}, { once: true });
 		document.head.appendChild(script);
 	});
 
@@ -60,25 +64,49 @@ const loadScriptOnce = (src: string, key: string): Promise<void> => {
 	return promise;
 };
 
+let stylesheetReady: Promise<void> | undefined;
+let stylesheet: HTMLLinkElement | undefined;
+
+function loadStylesheet(href: string): Promise<void> {
+	if (stylesheet && !stylesheet.isConnected) document.head.prepend(stylesheet);
+	return stylesheetReady ??= new Promise<void>((resolve, reject) => {
+		const link = document.createElement("link");
+		stylesheet = link;
+		link.rel = "stylesheet";
+		link.href = href;
+		link.onload = () => resolve();
+		link.onerror = (event) => {
+			link.remove();
+			stylesheet = undefined;
+			stylesheetReady = undefined;
+			reject(event);
+		};
+		// Keep the site's theme rules after the upstream defaults in the cascade.
+		document.head.prepend(link);
+	});
+}
+
 const initialiseTwikoo = async (root: TwikooRoot) => {
 	if (!document.body.contains(root) || root.dataset.twikooState === "loading" || root.dataset.twikooState === "ready") return;
 	root.dataset.twikooState = "loading";
 
 	try {
+		const assetBase = root.dataset.assetBase;
 		await Promise.all([
 			loadScriptOnce("/scroll-protection.js", "scroll-protection"),
-			loadScriptOnce("/assets/js/twikoo.all.min.js", "twikoo"),
+			loadScriptOnce(`${assetBase}/twikoo.all.nocss.js`, "twikoo"),
+			loadStylesheet(`${assetBase}/twikoo.css`),
 		]);
 		if (!document.body.contains(root) || !window.twikoo) return;
 
-		// Vue replaces its mount element. Keep our configuration and lifecycle
-		// root outside that element so folding survives Twikoo's first render.
+		// Keep the configuration and folding controller outside the Vue mount.
 		const mount = document.createElement("div");
 		root.replaceChildren(mount);
 		await window.twikoo.init({
 			el: mount,
 			envId: root.dataset.envId,
-			lang: root.dataset.lang,
+			lang: root.dataset.lang?.replace(/_/g, "-"),
+			localeBaseUrl: assetBase,
 			path: root.dataset.path || window.location.pathname,
 		});
 		if (!document.body.contains(root)) return;

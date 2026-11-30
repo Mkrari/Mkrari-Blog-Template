@@ -1,6 +1,5 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
-import QRCode from "qrcode";
 import { onMount } from "svelte";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
@@ -129,6 +128,7 @@ async function generatePoster() {
 
 	generating = true;
 	try {
+		const { default: QRCode } = await import("qrcode");
 		const qrCodeUrl = await QRCode.toDataURL(url, {
 			margin: 1,
 			width: 100 * SCALE,

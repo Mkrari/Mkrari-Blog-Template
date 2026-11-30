@@ -35,7 +35,7 @@ html.dark {
   @apply relative mt-3;
   div {
     @apply min-h-10;
-    .el-input-group__prepend {
+    .tk-input-group__prepend {
       @apply !bg-inherit rounded-l-lg;
       min-height: inherit;
     }

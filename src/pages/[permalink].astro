@@ -68,7 +68,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 const directoryName = entry.data.tags?.[0]?.trim() || "相关文章";
 const relatedPosts = (await getSortedPosts())
 	.filter(
@@ -82,8 +82,6 @@ const relatedPosts = (await getSortedPosts())
 		url: getPostUrlBySlug(post.id),
 		date: formatDateToYYYYMMDD(post.data.updated ?? post.data.published),
 	}));
-
-const { remarkPluginFrontmatter } = await render(entry);
 
 // 处理加密逻辑
 let encryptedContent = "";

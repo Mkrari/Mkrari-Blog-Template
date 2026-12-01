@@ -1,5 +1,11 @@
 # 更新日志
 
+## v8.2.0 — 2026-12-01
+
+- 更新 Markdown、HTML 清理、公式和 Open Graph 渲染依赖，修复文章、订阅源及构建工具链中的已知依赖告警。
+- 更新 Svelte 引入的 devalue 5.x、Stylus 使用的 glob，以及 CSS 选择器、URI 和 XML 解析器。收窄历史版本覆盖范围，允许后续兼容补丁正常生效。
+- 修复启用 Open Graph 预览图时公开目录头像读取失败的问题，正确解码 WebP 头像与 ICO 站点图标。字体服务不可用时使用随项目提供的中文字体。
+
 ## v8.1.0 — 2026-11-30
 
 - 将 Astro 升至 7.4.13，更新 Svelte、Markdown 和图片处理集成。通过 PostCSS 继续使用 Tailwind CSS 3，保留现有主题与阅读排版。

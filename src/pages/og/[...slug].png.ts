@@ -1,7 +1,9 @@
 import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
-import * as fs from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { APIContext, GetStaticPaths } from "astro";
+import decodeIco from "decode-ico";
 import satori from "satori";
 import sharp from "sharp";
 import { removeFileExtension } from "@/utils/url-utils";
@@ -47,6 +49,7 @@ async function fetchNotoSansSCFonts() {
 	try {
 		const cssResp = await fetch(
 			"https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&display=swap",
+			{ signal: AbortSignal.timeout(10000) },
 		);
 		if (!cssResp.ok) throw new Error("Failed to fetch Google Fonts CSS");
 		const cssText = await cssResp.text();
@@ -66,23 +69,15 @@ async function fetchNotoSansSCFonts() {
 		const boldUrl = getUrlForWeight(700);
 
 		if (!regularUrl || !boldUrl) {
-			console.warn(
-				"Could not find font urls in Google Fonts CSS; falling back to no fonts.",
-			);
-			fontCache = { regular: null, bold: null };
-			return fontCache;
+			throw new Error("Noto Sans SC font URLs are missing");
 		}
 
 		const [rResp, bResp] = await Promise.all([
-			fetch(regularUrl),
-			fetch(boldUrl),
+			fetch(regularUrl, { signal: AbortSignal.timeout(20000) }),
+			fetch(boldUrl, { signal: AbortSignal.timeout(20000) }),
 		]);
 		if (!rResp.ok || !bResp.ok) {
-			console.warn(
-				"Failed to download font files from Google; falling back to no fonts.",
-			);
-			fontCache = { regular: null, bold: null };
-			return fontCache;
+			throw new Error("Noto Sans SC font download failed");
 		}
 
 		const rBuf = Buffer.from(await rResp.arrayBuffer());
@@ -91,10 +86,32 @@ async function fetchNotoSansSCFonts() {
 		fontCache = { regular: rBuf, bold: bBuf };
 		return fontCache;
 	} catch (err) {
-		console.warn("Error fetching fonts:", err);
-		fontCache = { regular: null, bold: null };
+		console.warn("Using the bundled CJK font for Open Graph images:", err);
+		fontCache = { regular: await readFile("assets/fonts-source/WenJinMinchoP0-Regular.ttf"), bold: null };
 		return fontCache;
 	}
+}
+
+async function imageDataUrl(src: string, directory: string) {
+	let bytes: Buffer;
+	if (/^(https?:|data:)/i.test(src)) {
+		const response = await fetch(src, { signal: AbortSignal.timeout(15000) });
+		if (!response.ok) throw new Error(`Open Graph image request failed: ${response.status}`);
+		bytes = Buffer.from(await response.arrayBuffer());
+	} else {
+		bytes = await readFile(join(directory, src));
+	}
+	let png: Buffer;
+	if (bytes.length >= 6 && bytes.readUInt32LE(0) === 0x00010000) {
+		const [icon] = decodeIco(bytes).sort((a, b) => b.width - a.width);
+		if (!icon) throw new Error("Open Graph favicon has no image frames");
+		png = icon.type === "png" ? Buffer.from(icon.data) : await sharp(Buffer.from(icon.data), {
+			raw: { width: icon.width, height: icon.height, channels: 4 },
+		}).png().toBuffer();
+	} else {
+		png = await sharp(bytes).png().toBuffer();
+	}
+	return `data:image/png;base64,${png.toString("base64")}`;
 }
 
 export async function GET({
@@ -102,20 +119,14 @@ export async function GET({
 }: APIContext<{ post: CollectionEntry<"posts"> }>) {
 	const { post } = props;
 
-	// Try to fetch fonts from Google Fonts (woff2) at runtime.
 	const { regular: fontRegular, bold: fontBold } =
 		await fetchNotoSansSCFonts();
 
-	// Avatar + icon: still read from disk (small assets)
-	const avatarBuffer = fs.readFileSync(`./src/${profileConfig.avatar}`);
-	const avatarBase64 = `data:image/png;base64,${avatarBuffer.toString("base64")}`;
-
-	let iconPath = "./public/favicon/favicon.ico";
-	if (siteConfig.favicon.length > 0) {
-		iconPath = `./public${siteConfig.favicon[0].src}`;
-	}
-	const iconBuffer = fs.readFileSync(iconPath);
-	const iconBase64 = `data:image/png;base64,${iconBuffer.toString("base64")}`;
+	const iconBase64 = await imageDataUrl(siteConfig.favicon[0]?.src ?? "/favicon/favicon.ico", "public");
+	const avatar = profileConfig.avatar;
+	const avatarBase64 = avatar
+		? await imageDataUrl(avatar, avatar.startsWith("/") ? "public" : "src")
+		: iconBase64;
 
 	const hue = siteConfig.themeColor.hue;
 	const primaryColor = `hsl(${hue}, 90%, 65%)`;

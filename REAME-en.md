@@ -30,7 +30,7 @@ Mkrari Blog is a customized static blog based on [Mizuki](https://github.com/Lyr
 
 ## Quick Start
 
-Node.js 20+ and pnpm are recommended.
+Node.js **22.23.4 or later** and pnpm are required. Run `node --version` to check your Node.js version before installing dependencies.
 
 ```bash
 git clone https://github.com/Mkrari/Mkrari_blog.git

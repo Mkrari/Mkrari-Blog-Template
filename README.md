@@ -30,7 +30,7 @@ Mkrari Blog 是基于 [Mizuki](https://github.com/LyraVoid/Mizuki) 与 [Fuwari](
 
 ## 快速开始
 
-需要 Node.js 20+ 与 pnpm。
+需要 Node.js **22.23.4 或更高版本**和 pnpm。安装依赖前，可运行 `node --version` 确认 Node.js 版本。
 
 ```bash
 git clone https://github.com/Mkrari/Mkrari_blog.git

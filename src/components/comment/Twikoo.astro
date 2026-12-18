@@ -1,5 +1,6 @@
 ---
 import { commentConfig } from "@/config";
+import { twikooIntegrity } from "@/utils/twikoo-assets";
 import { dependencies } from "../../../package.json";
 
 interface Props {
@@ -9,12 +10,15 @@ interface Props {
 const { path } = Astro.props;
 const envId = commentConfig.twikoo?.envId ?? "";
 const lang = commentConfig.twikoo?.lang;
+const [scriptIntegrity, styleIntegrity] = await twikooIntegrity;
 ---
 
 <div
 	id="tcomment"
 	data-twikoo-root
 	data-asset-base={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/assets/twikoo/${dependencies.twikoo}`}
+	data-script-integrity={scriptIntegrity}
+	data-style-integrity={styleIntegrity}
 	data-env-id={envId}
 	data-lang={lang}
 	data-path={path}

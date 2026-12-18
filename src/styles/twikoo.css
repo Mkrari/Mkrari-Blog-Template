@@ -203,10 +203,44 @@ Make the emoji component display correctly when there are too many emoji packs
   display: none !important;
 }
 
+[data-twikoo-root] .twikoo-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  color: var(--deep-text);
+  font-size: 0.875rem;
+}
+
+[data-twikoo-state="loading"] .twikoo-feedback::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid color-mix(in oklch, var(--primary) 25%, transparent);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: twikoo-spin 0.85s linear infinite;
+}
+
+@keyframes twikoo-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-twikoo-state="loading"] .twikoo-feedback::before {
+    animation: none;
+  }
+}
+
 [data-twikoo-root] .comment-fold-toggle {
+  margin: 1rem auto 0;
+}
+
+[data-twikoo-root] .comment-fold-toggle,
+[data-twikoo-root] .twikoo-feedback button {
   display: block;
   min-height: 2.75rem;
-  margin: 1rem auto 0;
   padding: 0.55rem 1.15rem;
   border: 1px solid color-mix(in oklch, var(--primary) 24%, transparent);
   border-radius: 0.75rem;
@@ -217,11 +251,13 @@ Make the emoji component display correctly when there are too many emoji packs
   cursor: pointer;
 }
 
-[data-twikoo-root] .comment-fold-toggle:hover {
+[data-twikoo-root] .comment-fold-toggle:hover,
+[data-twikoo-root] .twikoo-feedback button:hover {
   background: var(--btn-regular-bg-hover);
 }
 
-[data-twikoo-root] .comment-fold-toggle:focus-visible {
+[data-twikoo-root] .comment-fold-toggle:focus-visible,
+[data-twikoo-root] .twikoo-feedback button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }

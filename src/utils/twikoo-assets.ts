@@ -1,9 +1,21 @@
+import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { dependencies } from "../../package.json";
 
 const dist = dirname(createRequire(import.meta.url).resolve("twikoo"));
+
+async function integrity(file: string) {
+	const bytes = await readFile(join(dist, file));
+	return `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
+}
+
+// Compute once per build from the exact files served by the local endpoints.
+export const twikooIntegrity = Promise.all([
+	integrity("twikoo.all.nocss.js"),
+	integrity("twikoo.css"),
+]);
 
 export function versionPaths() {
 	return [{ params: { version: dependencies.twikoo } }];

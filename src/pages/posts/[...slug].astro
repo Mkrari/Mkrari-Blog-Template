@@ -1,7 +1,7 @@
 ---
 import type { CollectionEntry } from "astro:content";
 import { render } from "astro:content";
-import path from "node:path";
+import { localImage } from "@utils/local-images";
 import ArticleBackButton from "@components/control/ArticleBackButton.astro";
 import Comment from "@components/comment/index.astro";
 import License from "@components/misc/License.astro";
@@ -123,17 +123,8 @@ if (entry.data.image) {
 	);
 	if (isLocal) {
 		const basePath = getFileDirFromPath(entry.filePath || "");
-		const files = import.meta.glob<ImageMetadata>("../../**", {
-			import: "default",
-		});
-		let normalizedPath = path
-			.normalize(path.join("../../", basePath, entry.data.image))
-			.replace(/\\/g, "/");
-		const file = files[normalizedPath];
-		if (file) {
-			const img = await file();
-			posterCoverUrl = img.src;
-		}
+		const img = await localImage(entry.data.image, basePath);
+		if (img) posterCoverUrl = img.src;
 	} else if (entry.data.image.startsWith("http")) {
 		try {
 			const response = await fetch(entry.data.image);
@@ -157,17 +148,8 @@ if (profileConfig.avatar) {
 		profileConfig.avatar.startsWith("data:")
 	);
 	if (isLocal) {
-		const files = import.meta.glob<ImageMetadata>("../../**", {
-			import: "default",
-		});
-		let normalizedPath = path
-			.normalize(path.join("../../", profileConfig.avatar))
-			.replace(/\\/g, "/");
-		const file = files[normalizedPath];
-		if (file) {
-			const img = await file();
-			posterAvatarUrl = img.src;
-		}
+		const img = await localImage(profileConfig.avatar);
+		if (img) posterAvatarUrl = img.src;
 	}
 }
 
@@ -220,48 +202,50 @@ const jsonLd = {
                 {},
             ]}
         >
-            <ArticleBackButton />
+            <div class="article-toolbar">
+                <ArticleBackButton />
 
-            <!-- word count and reading time -->
-            <div
-                class="post-reading-summary flex flex-row text-black/40 dark:text-white/40 gap-5 mb-4 transition onload-animation"
-            >
-                <div class="flex flex-row items-center">
-                    <div
-                        class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
-                    >
-                        <Icon name="material-symbols:notes-rounded" />
+                <!-- word count and reading time -->
+                <div
+                    class="post-reading-summary flex text-black/40 dark:text-white/40 transition onload-animation"
+                >
+                    <div class="flex flex-row items-center">
+                        <div
+                            class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
+                        >
+                            <Icon name="material-symbols:notes-rounded" />
+                        </div>
+                        <div class="text-sm">
+                            {remarkPluginFrontmatter.words}
+                            {" " + i18n(I18nKey.wordsCount)}
+                        </div>
                     </div>
-                    <div class="text-sm">
-                        {remarkPluginFrontmatter.words}
-                        {" " + i18n(I18nKey.wordsCount)}
-                    </div>
-                </div>
-                <div class="flex flex-row items-center">
-                    <div
-                        class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
-                    >
-                        <Icon
-                            name="material-symbols:schedule-outline-rounded"
-                        />
-                    </div>
-                    <div class="text-sm">
-                        {remarkPluginFrontmatter.minutes}
-                        {
-                            " " +
-                                i18n(
-                                    remarkPluginFrontmatter.minutes === 1
-                                        ? I18nKey.minuteCount
-                                        : I18nKey.minutesCount,
-                                )
-                        }
+                    <div class="flex flex-row items-center">
+                        <div
+                            class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
+                        >
+                            <Icon
+                                name="material-symbols:schedule-outline-rounded"
+                            />
+                        </div>
+                        <div class="text-sm">
+                            {remarkPluginFrontmatter.minutes}
+                            {
+                                " " +
+                                    i18n(
+                                        remarkPluginFrontmatter.minutes === 1
+                                            ? I18nKey.minuteCount
+                                            : I18nKey.minutesCount,
+                                    )
+                            }
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- title -->
             <div class="relative onload-animation">
-                <div
+                <h1
                     data-pagefind-body
                     data-pagefind-weight="10"
                     data-pagefind-meta="title"
@@ -272,7 +256,7 @@ const jsonLd = {
                     before:absolute before:top-[0.75rem] before:left-[-1.125rem]"
                 >
                     {entry.data.title}
-                </div>
+                </h1>
             </div>
 
             <!-- metadata -->
@@ -300,6 +284,10 @@ const jsonLd = {
                         <div class="mt-4" />
                         <ImageWrapper
                             id="post-cover"
+                            frame="natural"
+                            widths={[400, 720, 1080, 1536]}
+                            sizes="(max-width: 800px) 90vw, 768px"
+                            loading="eager"
                             src={entry.data.image}
                             basePath={getFileDirFromPath(entry.filePath || '')}
                             class="mb-8 rounded-xl banner-container onload-animation"
@@ -343,7 +331,7 @@ const jsonLd = {
                         </div>
                         <div class="flex items-center gap-3">
                             <SharePoster
-                                client:load
+                                client:visible={{ rootMargin: "480px" }}
                                 title={entry.data.title}
                                 author={entry.data.author || profileConfig.name}
                                 description={entry.data.description || ""}
@@ -377,7 +365,7 @@ const jsonLd = {
 
     <!-- 点赞 -->
     <div class="card-base p-4 mb-4 flex items-center justify-center">
-        <LikeButton client:load slug={postSlug} />
+        <LikeButton client:visible={{ rootMargin: "480px" }} slug={postSlug} />
     </div>
 
     <!-- 评论 -->

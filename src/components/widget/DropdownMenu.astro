@@ -40,7 +40,8 @@ const hasChildren = children.length > 0;
 				<button
 					class="btn-plain scale-animation rounded-lg h-11 font-bold w-11 lg:w-auto lg:px-5 active:scale-95 dropdown-trigger flex items-center justify-center lg:justify-start whitespace-nowrap"
 					aria-expanded="false"
-					aria-haspopup="true"
+					aria-label={getLocalizedName(link.name)}
+					title={getLocalizedName(link.name)}
 					data-dropdown-trigger
 				>
 					{link.icon && (
@@ -67,7 +68,7 @@ const hasChildren = children.length > 0;
 										: null
 								}
 								class="dropdown-item"
-								aria-label={child.name}
+								aria-label={getLocalizedName(child.name)}
 							>
 								<div class="flex items-center">
 									{child.icon && (
@@ -91,7 +92,8 @@ const hasChildren = children.length > 0;
 			</>
 		) : (
 			<a
-				aria-label={link.name}
+				aria-label={getLocalizedName(link.name)}
+				title={getLocalizedName(link.name)}
 				href={link.external ? link.url : url(link.url)}
 				target={link.external ? "_blank" : null}
 				rel={link.external ? "noopener noreferrer" : null}
@@ -121,14 +123,14 @@ const hasChildren = children.length > 0;
 		@apply absolute top-full left-0 pt-2 opacity-0 invisible pointer-events-none translate-y-[-8px] transition-all duration-200 ease-out z-50;
 	}
 
-	.dropdown-container:hover .dropdown-menu,
-	.dropdown-container:focus-within .dropdown-menu,
+	.dropdown-container:not([data-enhanced]):hover .dropdown-menu,
+	.dropdown-container:not([data-enhanced]):focus-within .dropdown-menu,
 	.dropdown-trigger[aria-expanded="true"] + .dropdown-menu {
 		@apply opacity-100 visible pointer-events-auto translate-y-0;
 	}
 
-	.dropdown-container:hover .dropdown-arrow,
-	.dropdown-container:focus-within .dropdown-arrow,
+	.dropdown-container:not([data-enhanced]):hover .dropdown-arrow,
+	.dropdown-container:not([data-enhanced]):focus-within .dropdown-arrow,
 	.dropdown-trigger[aria-expanded="true"] .dropdown-arrow {
 		@apply rotate-180;
 	}
@@ -140,80 +142,50 @@ const hasChildren = children.length > 0;
 	.dropdown-item {
 		@apply flex items-center justify-between px-4 py-2.5 text-black/75 dark:text-white/75 hover:text-[var(--primary)] hover:bg-[var(--btn-plain-bg-hover)] transition-colors duration-150 font-medium rounded-lg;
 	}
-
-	@media (max-width: 767px) {
-		.dropdown-container {
-			@apply hidden;
-		}
-	}
 </style>
 
 <script>
-	// 键盘导航支持
-	document.addEventListener("DOMContentLoaded", () => {
-		const dropdowns = document.querySelectorAll("[data-dropdown]");
+	for (const dropdown of document.querySelectorAll<HTMLElement>("[data-dropdown]")) {
+		const trigger = dropdown.querySelector<HTMLButtonElement>("[data-dropdown-trigger]");
+		const items = [...dropdown.querySelectorAll<HTMLAnchorElement>(".dropdown-item")];
+		if (!trigger || !items.length) continue;
 
-		dropdowns.forEach((dropdown) => {
-			const trigger = dropdown.querySelector(
-				"[data-dropdown-trigger]",
-			) as HTMLElement;
-			const menu = dropdown.querySelector(
-				"[data-dropdown-menu]",
-			) as HTMLElement;
-			const items = dropdown.querySelectorAll(
-				".dropdown-item",
-			) as NodeListOf<HTMLElement>;
+		dropdown.dataset.enhanced = "";
+		const setOpen = (open: boolean) => trigger.setAttribute("aria-expanded", String(open));
+		const isOpen = () => trigger.getAttribute("aria-expanded") === "true";
+		const close = () => setOpen(false);
 
-			if (!trigger || !menu) return;
-
-			const closeMenu = () => {
-				trigger.setAttribute("aria-expanded", "false");
-			};
-
-			const toggleMenu = () => {
-				const isExpanded =
-					trigger.getAttribute("aria-expanded") === "true";
-				trigger.setAttribute("aria-expanded", String(!isExpanded));
-			};
-
-			trigger.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					toggleMenu();
-				} else if (e.key === "ArrowDown") {
-					e.preventDefault();
-					trigger.setAttribute("aria-expanded", "true");
-					if (items.length > 0) items[0].focus();
-				} else if (e.key === "Escape") {
-					closeMenu();
-				}
-			});
-
-			// 菜单项键盘导航
-			items.forEach((item, index) => {
-				item.addEventListener("keydown", (e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						items[(index + 1) % items.length].focus();
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						items[
-							(index - 1 + items.length) % items.length
-						].focus();
-					} else if (e.key === "Escape") {
-						e.preventDefault();
-						closeMenu();
-						trigger.focus();
-					}
-				});
-			});
-
-			// 点击外部关闭
-			document.addEventListener("click", (e) => {
-				if (!dropdown.contains(e.target as Node)) {
-					closeMenu();
-				}
-			});
+		dropdown.addEventListener("pointerenter", (event) => {
+			if (event.pointerType === "mouse") setOpen(true);
 		});
-	});
+		dropdown.addEventListener("pointerleave", (event) => {
+			if (event.pointerType === "mouse" && !items.includes(document.activeElement as HTMLAnchorElement)) close();
+		});
+		trigger.addEventListener("click", (event) => {
+			// 鼠标移入时已展开，触屏和键盘则用点击切换。
+			const hovered = event.detail > 0 && window.matchMedia("(hover: hover)").matches;
+			setOpen(hovered || !isOpen());
+		});
+		dropdown.addEventListener("focusout", (event) => {
+			if (!(event.relatedTarget instanceof Node && dropdown.contains(event.relatedTarget))) close();
+		});
+		dropdown.addEventListener("keydown", (event) => {
+			if (event.key === "Escape" && isOpen()) {
+				event.preventDefault();
+				close();
+				trigger.focus();
+				return;
+			}
+			if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+			event.preventDefault();
+			setOpen(true);
+			const index = items.findIndex((item) => item === event.target);
+			const next = event.key === "ArrowDown" ? index + 1 : index <= 0 ? items.length - 1 : index - 1;
+			items[next % items.length].focus();
+		});
+		document.addEventListener("click", (event) => {
+			if (event.target instanceof Node && !trigger.contains(event.target)) close();
+		});
+		document.addEventListener("swup:page:view", close);
+	}
 </script>

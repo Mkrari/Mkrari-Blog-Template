@@ -40,8 +40,8 @@
 :root.dark {
   --reading-text: oklch(0.86 0.008 var(--hue));
   --reading-heading: oklch(0.95 0.01 var(--hue));
-  --reading-muted: oklch(0.7 0.012 var(--hue));
-  --reading-rule: color-mix(in oklch, var(--primary) 20%, transparent);
+  --reading-muted: oklch(0.75 0.023 274);
+  --reading-rule: color-mix(in oklch, var(--primary) 13%, transparent);
   --reading-soft-bg: color-mix(in oklch, var(--primary) 9%, transparent);
   --reading-card-bg: color-mix(in oklch, var(--card-bg) 96%, transparent);
 }
@@ -130,27 +130,24 @@
 /* 标题 */
 :root .post-article-title {
   color: var(--reading-heading);
-  font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.4rem);
-  line-height: 1.25;
+  font-size: clamp(1.7rem, 1.2rem + 1.6vw, 2.3rem);
+  line-height: 1.26;
   letter-spacing: -0.02em;
-  margin-bottom: 1rem;
+  text-wrap: balance;
+  margin-bottom: 0.85rem;
 }
-/* 标题左侧装饰条在居中布局中会悬空，隐藏 */
-:root .post-article-title::before {
-  display: none !important;
-}
+:root .post-article-title::before { display: none !important; }
 
-/* 封面 */
+/* 封面按图源比例预留高度，极端宽高比以完整画面居中展示。 */
 :root #post-cover {
-  border-radius: 1rem;
-  aspect-ratio: 16 / 9;
-  max-height: 26rem;
-}
-:root #post-cover img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  aspect-ratio: clamp(1.4, var(--cover-ratio, 1.77778), 2.25);
+  margin-block: 0.5rem 1.4rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--reading-rule);
+  overflow: hidden;
 }
+:root #post-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 /* ============================================================
  * 5. 正文排版（.custom-md 同时用于关于页、友链页）
@@ -170,7 +167,7 @@
   font-size: var(--reading-size);
   line-height: var(--reading-leading);
   letter-spacing: 0.01em;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 :root.dark .custom-md.prose {
@@ -181,46 +178,33 @@
   --tw-prose-counters: var(--reading-muted);
   color: var(--reading-text);
 }
-
 :root .post-article-card .custom-md.prose {
   font-size: var(--reading-size);
   line-height: var(--reading-leading);
 }
 
 /* 段落与列表节奏 */
-:root .custom-md.prose :where(p) {
-  margin-block: 0.95em;
-}
-:root .custom-md.prose :where(ul, ol) {
-  margin-block: 0.9em;
-  padding-inline-start: 1.5em;
-}
-:root .custom-md.prose :where(li) {
-  margin-block: 0.3em;
-}
-:root .custom-md.prose :where(li) > :where(p) {
-  margin-block: 0.4em;
-}
-:root .custom-md.prose strong {
-  color: var(--reading-heading);
-  font-weight: 650;
-}
+:root .custom-md.prose :where(p) { margin-block: 1em; text-wrap: pretty; }
+:root .custom-md.prose :where(ul, ol) { margin-block: 0.95em; padding-inline-start: 1.5em; }
+:root .custom-md.prose :where(li) { margin-block: 0.32em; }
+:root .custom-md.prose :where(li) > :where(p) { margin-block: 0.38em; }
+:root .custom-md.prose strong { color: var(--reading-heading); font-weight: 650; }
 
-/* 标题层级
- * 文章中常把 # 作为章标题、## 作为节标题，因此 h1 与 h2 都需要清晰但不过分夸张 */
+/* 标题层级与目录锚点偏移（~90px） */
 :root .custom-md.prose :where(h1, h2, h3, h4, h5, h6) {
   color: var(--reading-heading);
   font-family: var(--font-reading);
   font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.4;
+  letter-spacing: -0.015em;
+  line-height: 1.38;
   text-wrap: balance;
+  scroll-margin-top: 90px;
 }
 :root .custom-md.prose h1 {
   position: relative;
-  font-size: 1.6em;
-  margin: 2.1em 0 0.85em;
-  padding: 0 0 0.45em 0.8em;
+  font-size: 1.56em;
+  margin: 2.15em 0 0.8em;
+  padding: 0 0 0.42em 0.78em;
   border-bottom: 1px solid var(--reading-rule);
 }
 :root .custom-md.prose h1::before {
@@ -228,176 +212,97 @@
   position: absolute;
   left: 0;
   top: 0.28em;
-  height: 1.05em;
-  width: 5px;
+  height: 1.02em;
+  width: 4px;
   border-radius: 999px;
   background: var(--primary);
 }
 :root .post-article-card .custom-md.prose h2,
 :root .custom-md.prose h2 {
   position: relative;
-  font-size: 1.36em;
-  margin: 1.9em 0 0.75em;
-  padding: 0 0 0 0.75em;
+  font-size: 1.34em;
+  margin: 1.9em 0 0.72em;
+  padding: 0 0 0 0.72em;
   border-bottom: 0;
 }
 :root .custom-md.prose h2::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 0.3em;
-  height: 0.95em;
-  width: 4px;
+  top: 0.32em;
+  height: 0.92em;
+  width: 3px;
   border-radius: 999px;
-  background: color-mix(in oklch, var(--primary) 55%, transparent);
+  background: color-mix(in oklch, var(--primary) 58%, transparent);
 }
-:root .custom-md.prose h3 {
-  font-size: 1.18em;
-  margin: 1.6em 0 0.55em;
-}
-:root .custom-md.prose h4 {
-  font-size: 1.06em;
-  margin: 1.4em 0 0.5em;
-}
-:root .custom-md.prose :where(h5, h6) {
-  font-size: 1em;
-  margin: 1.4em 0 0.5em;
-  color: var(--reading-muted);
-}
-:root .custom-md.prose > :first-child {
-  margin-top: 0;
-}
+:root .custom-md.prose h3 { font-size: 1.16em; margin: 1.55em 0 0.55em; }
+:root .custom-md.prose h4 { font-size: 1.04em; margin: 1.35em 0 0.45em; }
+:root .custom-md.prose :where(h5, h6) { font-size: 0.96em; margin: 1.25em 0 0.45em; color: var(--reading-muted); }
+:root .custom-md.prose :where(h1, h2, h3) + :where(h2, h3, h4) { margin-top: 1em; }
+:root .custom-md.prose > :first-child { margin-top: 0; }
 
-/* 链接：保留虚线下划线，提升可读性 */
+/* 链接与行内代码 */
 :root .custom-md.prose a:not(.no-styling) {
-  text-underline-offset: 0.25em;
+  text-underline-offset: 0.24em;
+  text-decoration-thickness: 1px;
   overflow-wrap: anywhere;
 }
-
-/* 行内代码 */
 :root .custom-md.prose :not(pre) > code {
   font-family: var(--font-code);
   font-size: 0.86em;
   font-weight: 500;
-  padding: 0.12em 0.4em;
-  border-radius: 0.4em;
+  padding: 0.12em 0.38em;
+  border-radius: 0.36em;
+  background: var(--reading-soft-bg);
+  border: 1px solid var(--reading-rule);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
-/* 引用 */
+/* 引用、提示框与分割线 */
 :root .post-article-card .custom-md.prose blockquote,
 :root .custom-md.prose blockquote {
-  margin: 1.3em 0;
-  padding: 0.85em 1.15em 0.85em 1.25em;
-  border-radius: 0 0.85rem 0.85rem 0;
-  background: var(--reading-soft-bg);
+  margin: 1.35em 0;
   color: var(--reading-text);
   font-style: normal;
 }
-:root .custom-md.prose blockquote:not(.admonition)::before {
-  background: color-mix(in oklch, var(--primary) 55%, transparent) !important;
+:root .post-article-card .custom-md.prose blockquote:not(.admonition),
+:root .custom-md.prose blockquote:not(.admonition) {
+  padding: 0.82em clamp(0.95em, 2.8vw, 1.15em) 0.82em clamp(1.05em, 3vw, 1.25em);
+  border-radius: 0 0.8rem 0.8rem 0;
+  background: var(--reading-soft-bg);
 }
-:root .custom-md.prose blockquote > :first-child {
-  margin-top: 0;
-}
-:root .custom-md.prose blockquote > :last-child {
-  margin-bottom: 0;
-}
+:root .custom-md.prose blockquote:not(.admonition)::before { background: color-mix(in oklch, var(--primary) 55%, transparent) !important; }
+:root .custom-md.prose blockquote > :first-child { margin-top: 0; }
+:root .custom-md.prose blockquote > :last-child { margin-bottom: 0; }
+:root .custom-md.prose blockquote.admonition { padding: 0.95em 1.2em; border-radius: 0.8rem; }
+:root .custom-md.prose hr { margin: 2.2em auto; width: min(14rem, 42%); border: 0; border-top: 1px dashed var(--reading-rule); }
 
-/* 分隔线 */
-:root .custom-md.prose hr {
-  margin: 2.4em auto;
-  width: 40%;
-  border-top: 1px dashed var(--reading-rule);
-}
+/* 图片与图注 */
+:root .custom-md.prose img { max-width: 100%; height: auto; }
+:root .custom-md.prose :is(p > img:only-child, p > a:only-child > img:only-child, .custom-md > img) { display: block; margin: 1.4em auto; border-radius: 0.65rem; }
+:root .custom-md.prose p:has(> img:only-child) { margin-block: 0.5em; }
+:root .custom-md.prose figcaption { margin-top: 0.5em; text-align: center; font-size: 0.88em; color: var(--reading-muted); }
 
-/* 图片：独占一段的图片居中显示；行内小图（徽章、图标）保持行内 */
-:root .custom-md.prose img {
-  max-width: 100%;
-  height: auto;
-}
-:root .custom-md.prose :is(p > img:only-child, p > a:only-child > img:only-child, .custom-md > img) {
-  display: block;
-  margin: 1.5em auto;
-}
-:root .custom-md.prose p:has(> img:only-child) {
-  margin-block: 0.5em;
-}
+/* 表格、公式与 Mermaid（各自独立横滚） */
+:root .custom-md.prose .table-wrapper { margin: 1.4em 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 0.8rem; border: 1px solid var(--line-divider); }
+:root .custom-md.prose table { width: 100%; margin: 0; border: 0; border-radius: 0; border-collapse: collapse; font-size: 0.92em; line-height: 1.6; }
+:root .custom-md.prose :is(th, td) { padding: 0.58em 0.88em; white-space: normal; min-width: 4.5em; vertical-align: top; }
+:root .custom-md.prose th { white-space: nowrap; font-weight: 600; background: var(--reading-soft-bg); }
+:root .custom-md.prose tbody tr:nth-child(even) { background-color: color-mix(in oklch, var(--codeblock-bg) 70%, transparent); }
+:root .custom-md.prose .katex { font-size: 1.06em; }
+:root .custom-md.prose .katex-display { margin: 1.25em 0; padding: 0.35em 0.3em 0.5em; max-width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+:root .custom-md.prose :is(.mermaid, pre.mermaid, .mermaid-container) { margin: 1.35em 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
-/* 表格：允许换行，减少横向滚动 */
-:root .custom-md.prose .table-wrapper {
-  margin: 1.4em 0;
-  border-radius: 0.85rem;
-  border: 1px solid var(--line-divider);
-}
-:root .custom-md.prose table {
-  border: 0;
-  border-radius: 0;
-  font-size: 0.92em;
-  line-height: 1.6;
-}
-:root .custom-md.prose :is(th, td) {
-  padding: 0.6em 0.9em;
-  white-space: normal;
-  min-width: 4.5em;
-  vertical-align: top;
-}
-:root .custom-md.prose th {
-  white-space: nowrap;
-}
-:root .custom-md.prose tr:nth-child(even) {
-  background-color: color-mix(in oklch, var(--codeblock-bg) 70%, transparent);
-}
-
-/* 数学公式 */
-:root .custom-md.prose .katex {
-  font-size: 1.08em;
-}
-:root .custom-md.prose .katex-display {
-  margin: 1.2em 0;
-  padding: 0.35em 0.25em 0.5em;
-}
-
-/* Mermaid / iframe 等宽内容 */
-:root .custom-md.prose :is(.mermaid, pre.mermaid, .mermaid-container) {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-/* 代码块 */
-:root .custom-md.prose .expressive-code {
-  margin-block: 1.3em;
-}
-:root .custom-md .expressive-code pre > code {
-  font-size: 0.875rem;
-  line-height: 1.65;
-}
-:root .custom-md .expressive-code .frame {
-  border: 1px solid var(--line-divider);
-  border-radius: 0.8rem;
-}
-/* 保留默认的隐藏状态，避免复制按钮与语言标签同时显示。 */
+/* 代码块：独立横滚、移动端不小于 13px、复制按钮兼容 */
+:root .custom-md.prose .expressive-code { margin-block: 1.35em; max-width: 100%; }
+:root .custom-md .expressive-code pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+:root .custom-md .expressive-code pre > code { font-size: max(13px, 0.875rem); line-height: 1.65; }
+:root .custom-md .expressive-code .frame { border: 1px solid var(--line-divider); border-radius: 0.78rem; }
 :root .custom-md .expressive-code .frame:hover .copy-btn,
-:root .custom-md .expressive-code .frame:focus-within .copy-btn {
-  opacity: 1;
-}
-
-:root .custom-md .expressive-code .frame[data-language]:focus-within::after {
-  opacity: 0;
-}
-
-/* 触屏设备没有悬停状态，始终提供复制入口；语言标签在此模式下隐藏。 */
-@media (hover: none) {
-  :root .custom-md .expressive-code .copy-btn {
-    opacity: 1;
-  }
-}
-
-/* 提示块（admonition） */
-:root .custom-md.prose blockquote.admonition {
-  padding: 1em 1.2em;
-}
+:root .custom-md .expressive-code .frame:focus-within .copy-btn { opacity: 1; }
+:root .custom-md .expressive-code .frame[data-language]:focus-within::after { opacity: 0; }
+@media (hover: none) { :root .custom-md .expressive-code .copy-btn { opacity: 1; } }
 
 /* 分享 / 许可证区块与正文保持同一阅读宽度节奏 */
 :root #share-component,
@@ -413,7 +318,7 @@
   font-size: 0.95rem;
 }
 :root .post-card-title {
-  line-height: 1.3;
+  line-height: 1.38;
 }
 
 /* ============================================================
@@ -427,7 +332,7 @@
 
 /* 侧栏目录宽度 = (100vw - 90rem) / 2，关闭页面缩放后，
  * 1860px 以下的屏幕放不下侧栏目录，改用导航栏中的目录按钮（与平板一致） */
-@media (min-width: 1280px) and (max-width: 1859px) {
+@media (min-width: 1024px) and (max-width: 1859px) {
   :root #toc-wrapper {
     display: none !important;
   }
@@ -494,7 +399,7 @@
     padding: 0.75em 0.95em;
   }
 
-  /* 文章列表：卡片间距更舒展，封面改为 16:9 */
+  /* 移动端卡片间距，封面比例由列表组件按图源设置。 */
   :root #post-list-container {
     gap: 0.875rem !important;
   }
@@ -505,9 +410,6 @@
     padding: 0.85rem 0.35rem 0.35rem !important;
   }
   :root #post-list-container .post-card-cover {
-    max-height: none !important;
-    aspect-ratio: 16 / 9;
-    margin: 0 !important;
     border-radius: 0.85rem;
   }
   :root #post-list-container .post-card-title {
@@ -524,22 +426,6 @@
     line-height: 1.65;
   }
 
-  /* 移动端也提供返回顶部按钮，避开底部安全区 */
-  :root .back-to-top-wrapper {
-    display: block !important;
-  }
-  :root #back-to-top-btn {
-    right: 6rem;
-    bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-    border-radius: 999px;
-    box-shadow: 0 8px 24px rgba(30, 24, 44, 0.16);
-  }
-  :root #back-to-top-btn button {
-    width: 46px !important;
-    height: 46px !important;
-    border-radius: 999px;
-    font-size: 1.6rem;
-  }
 }
 
 /* ============================================================
@@ -579,3 +465,16 @@
     backdrop-filter: none !important;
   }
 }
+
+/* Focus mode is scoped to the current article and leaves the navigation usable. */
+:root.reading-focus body {
+  background: color-mix(in oklch, var(--card-bg) 94%, var(--primary));
+}
+:root.reading-focus :is([data-fullscreen-wallpaper], #canvas_sakura, .right-sidebar-container, #toc-wrapper, .top-gradient-highlight) {
+  display: none !important;
+}
+:root.reading-focus body #post-container {
+  background: var(--card-bg) !important;
+  backdrop-filter: none !important;
+}
+:root.reading-focus body #navbar #mobile-toc-switch { display: flex !important; }

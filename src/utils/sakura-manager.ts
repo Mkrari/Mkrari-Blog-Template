@@ -186,6 +186,7 @@ function getRandom(option: string, config: SakuraConfig): any {
 
 // 樱花管理器类
 export class SakuraManager {
+	private static readonly FRAME_INTERVAL = 1000 / 60;
 	private config: SakuraConfig;
 	private canvas: HTMLCanvasElement | null = null;
 	private ctx: CanvasRenderingContext2D | null = null;
@@ -193,194 +194,253 @@ export class SakuraManager {
 	private animationId: number | null = null;
 	private img: HTMLImageElement | null = null;
 	private isRunning = false;
+	private initPromise: Promise<void> | null = null;
+	private initToken = 0;
+	private lastFrameTime = 0;
+	private listenerController: AbortController | null = null;
+	private reducedMotionQuery: MediaQueryList | null = null;
 
 	constructor(config: SakuraConfig) {
 		this.config = config;
 	}
 
-	// 初始化樱花特效
 	async init(): Promise<void> {
-		if (!this.config.enable || this.isRunning) {
-			return;
-		}
+		if (typeof window === "undefined" || !this.config.enable || this.isRunning) return;
+		if (this.initPromise) return this.initPromise;
 
-		// 创建图片对象
-		this.img = new Image();
-		this.img.src = "/sakura.png"; // 使用樱花图片
-
-		// 等待图片加载完成
-		await new Promise<void>((resolve, reject) => {
-			if (this.img) {
-				this.img.onload = () => resolve();
-				this.img.onerror = () =>
-					reject(new Error("Failed to load sakura image"));
+		const token = ++this.initToken;
+		this.initPromise = (async () => {
+			try {
+				const img = new Image();
+				img.src = "/sakura.png";
+				await (typeof img.decode === "function"
+					? img.decode()
+					: new Promise<void>((resolve, reject) => {
+							img.onload = () => resolve();
+							img.onerror = () => reject(new Error("Failed to load sakura image"));
+						}));
+				if (token !== this.initToken || !this.config.enable) return;
+				this.img = img;
+				if (!this.createCanvas()) {
+					this.img = null;
+					return;
+				}
+				this.createSakuraList();
+				this.bindListeners();
+				this.isRunning = true;
+				this.syncAnimationState();
+			} catch (err) {
+				if (token === this.initToken) throw err;
+			} finally {
+				if (this.initToken === token) this.initPromise = null;
 			}
-		});
+		})();
 
-		this.createCanvas();
-		this.createSakuraList();
-		this.startAnimation();
-		this.isRunning = true;
+		return this.initPromise;
 	}
 
-	// 创建画布
-	private createCanvas(): void {
-		this.canvas = document.createElement("canvas");
-		this.canvas.height = window.innerHeight;
-		this.canvas.width = window.innerWidth;
-		this.canvas.setAttribute(
+	private createCanvas(): boolean {
+		if (!document.body) return false;
+		document.getElementById("canvas_sakura")?.remove();
+
+		const canvas = document.createElement("canvas");
+		canvas.width = window.innerWidth;
+		canvas.height = window.innerHeight;
+		canvas.setAttribute(
 			"style",
 			`position: fixed; left: 0; top: 0; pointer-events: none; z-index: ${this.config.zIndex};`,
 		);
-		this.canvas.setAttribute("id", "canvas_sakura");
-		document.body.appendChild(this.canvas);
-		this.ctx = this.canvas.getContext("2d");
+		canvas.id = "canvas_sakura";
+		canvas.setAttribute("aria-hidden", "true");
 
-		// 监听窗口大小变化
-		window.addEventListener("resize", this.handleResize.bind(this));
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return false;
+
+		document.body.appendChild(canvas);
+		this.canvas = canvas;
+		this.ctx = ctx;
+		return true;
 	}
 
-	// 创建樱花列表
 	private createSakuraList(): void {
 		if (!this.img || !this.ctx) return;
 
 		this.sakuraList = new SakuraList();
-		const limitArray = new Array(this.config.sakuraNum).fill(
-			this.config.limitTimes,
-		);
+		const limitArray = new Array(this.config.sakuraNum).fill(this.config.limitTimes);
 
 		for (let i = 0; i < this.config.sakuraNum; i++) {
-			const randomX = getRandom("x", this.config);
-			const randomY = getRandom("y", this.config);
-			const randomS = getRandom("s", this.config);
-			const randomR = getRandom("r", this.config);
-			const randomA = getRandom("a", this.config);
-			const randomFnx = getRandom("fnx", this.config);
-			const randomFny = getRandom("fny", this.config);
-			const randomFnR = getRandom("fnr", this.config);
-			const randomFnA = getRandom("fna", this.config);
-
-			const sakura = new Sakura(
-				randomX,
-				randomY,
-				randomS,
-				randomR,
-				randomA,
-				{
-					x: randomFnx,
-					y: randomFny,
-					r: randomFnR,
-					a: randomFnA,
-				},
-				i,
-				this.img,
-				limitArray,
-				this.config,
+			const fn = {
+				x: getRandom("fnx", this.config),
+				y: getRandom("fny", this.config),
+				r: getRandom("fnr", this.config),
+				a: getRandom("fna", this.config),
+			};
+			this.sakuraList.push(
+				new Sakura(
+					getRandom("x", this.config),
+					getRandom("y", this.config),
+					getRandom("s", this.config),
+					getRandom("r", this.config),
+					getRandom("a", this.config),
+					fn,
+					i,
+					this.img,
+					limitArray,
+					this.config,
+				),
 			);
-
-			sakura.draw(this.ctx);
-			this.sakuraList.push(sakura);
 		}
 	}
 
-	// 开始动画
-	private startAnimation(): void {
-		if (!this.ctx || !this.canvas || !this.sakuraList) return;
+	private bindListeners(): void {
+		this.listenerController?.abort();
+		this.listenerController = new AbortController();
+		const { signal } = this.listenerController;
 
-		const animate = () => {
-			if (!this.ctx || !this.canvas || !this.sakuraList) return;
-
-			this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-			this.sakuraList.update();
-			this.sakuraList.draw(this.ctx);
-			this.animationId = requestAnimationFrame(animate);
-		};
-
-		this.animationId = requestAnimationFrame(animate);
+		window.addEventListener("resize", this.handleResize, { signal });
+		document.addEventListener("visibilitychange", this.syncAnimationState, { signal });
+		document.addEventListener("reading-focus-change", this.syncAnimationState, { signal });
+		this.reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+		this.reducedMotionQuery?.addEventListener("change", this.syncAnimationState, { signal });
 	}
 
-	// 处理窗口大小变化
-	private handleResize(): void {
+	private isPaused(): boolean {
+		return (
+			document.hidden ||
+			Boolean(this.reducedMotionQuery?.matches) ||
+			document.documentElement.classList.contains("reading-focus")
+		);
+	}
+
+	private readonly syncAnimationState = (): void => {
+		if (!this.isRunning) return;
+		if (this.isPaused()) {
+			this.pauseAnimation();
+			if (this.canvas) this.canvas.style.visibility = "hidden";
+			return;
+		}
+		if (this.canvas) this.canvas.style.visibility = "visible";
+		if (this.animationId === null) {
+			this.lastFrameTime = 0;
+			this.animationId = requestAnimationFrame(this.animate);
+		}
+	};
+
+	private pauseAnimation(): void {
+		if (this.animationId !== null) {
+			cancelAnimationFrame(this.animationId);
+			this.animationId = null;
+		}
+		this.lastFrameTime = 0;
+		if (this.ctx && this.canvas) {
+			this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		}
+	}
+
+	private readonly animate = (now: number): void => {
+		if (!this.isRunning || this.isPaused() || !this.ctx || !this.canvas || !this.sakuraList) {
+			this.animationId = null;
+			this.lastFrameTime = 0;
+			return;
+		}
+
+		this.animationId = requestAnimationFrame(this.animate);
+
+		if (this.lastFrameTime === 0 || now < this.lastFrameTime) {
+			this.lastFrameTime = now;
+		} else {
+			const elapsed = now - this.lastFrameTime;
+			if (elapsed < SakuraManager.FRAME_INTERVAL - 0.5) return;
+			this.lastFrameTime =
+				elapsed >= SakuraManager.FRAME_INTERVAL * 2
+					? now
+					: now - Math.max(0, elapsed - SakuraManager.FRAME_INTERVAL);
+		}
+
+		this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		this.sakuraList.update();
+		this.sakuraList.draw(this.ctx);
+	};
+
+	private readonly handleResize = (): void => {
 		if (this.canvas) {
 			this.canvas.width = window.innerWidth;
 			this.canvas.height = window.innerHeight;
 		}
-	}
+	};
 
-	// 停止樱花特效
 	stop(): void {
-		if (this.animationId) {
-			cancelAnimationFrame(this.animationId);
-			this.animationId = null;
-		}
+		this.initToken++;
+		this.initPromise = null;
+		this.pauseAnimation();
+		this.listenerController?.abort();
+		this.listenerController = null;
+		this.reducedMotionQuery = null;
 
 		if (this.canvas) {
-			document.body.removeChild(this.canvas);
+			this.canvas.width = 0;
+			this.canvas.height = 0;
+			this.canvas.remove();
 			this.canvas = null;
 		}
 
-		window.removeEventListener("resize", this.handleResize.bind(this));
+		this.ctx = null;
+		this.sakuraList = null;
+		this.img = null;
 		this.isRunning = false;
 	}
 
-	// 切换樱花特效
 	toggle(): void {
-		if (this.isRunning) {
+		if (this.isRunning || this.initPromise !== null) {
 			this.stop();
 		} else {
-			this.init();
+			void this.init().catch((err) => console.warn("Sakura unavailable", err));
 		}
 	}
 
-	// 更新配置
 	updateConfig(newConfig: SakuraConfig): void {
-		const wasRunning = this.isRunning;
-		if (wasRunning) {
-			this.stop();
+		if (JSON.stringify(this.config) === JSON.stringify(newConfig)) {
+			this.config = newConfig;
+			if (this.isRunning) this.syncAnimationState();
+			return;
 		}
+
+		const wasActive = this.isRunning || this.initPromise !== null;
+		const wasEnabled = this.config.enable;
+		if (wasActive) this.stop();
 		this.config = newConfig;
-		if (wasRunning && newConfig.enable) {
-			this.init();
+		if (newConfig.enable && (wasActive || !wasEnabled)) {
+			void this.init().catch((err) => console.warn("Sakura unavailable", err));
 		}
 	}
 
-	// 获取运行状态
 	getIsRunning(): boolean {
 		return this.isRunning;
 	}
 }
 
-// 创建全局樱花管理器实例
 let globalSakuraManager: SakuraManager | null = null;
 
-// 初始化樱花特效
 export function initSakura(config: SakuraConfig): void {
 	if (globalSakuraManager) {
 		globalSakuraManager.updateConfig(config);
 	} else {
 		globalSakuraManager = new SakuraManager(config);
 		if (config.enable) {
-			globalSakuraManager.init();
+			void globalSakuraManager.init().catch((err) => console.warn("Sakura unavailable", err));
 		}
 	}
 }
 
-// 切换樱花特效
 export function toggleSakura(): void {
-	if (globalSakuraManager) {
-		globalSakuraManager.toggle();
-	}
+	globalSakuraManager?.toggle();
 }
 
-// 停止樱花特效
 export function stopSakura(): void {
-	if (globalSakuraManager) {
-		globalSakuraManager.stop();
-		globalSakuraManager = null;
-	}
+	globalSakuraManager?.stop();
+	globalSakuraManager = null;
 }
 
-// 获取樱花特效运行状态
 export function getSakuraStatus(): boolean {
-	return globalSakuraManager ? globalSakuraManager.getIsRunning() : false;
+	return globalSakuraManager?.getIsRunning() ?? false;
 }

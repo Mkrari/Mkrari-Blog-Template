@@ -1,20 +1,24 @@
 ---
-import path from "node:path";
+import { assetUrl, coverFrame, localImage } from "@utils/local-images";
+import type { ImageMetadata } from "astro";
 
 interface Props {
 	id?: string;
 	src: string;
+	metadata?: ImageMetadata;
 	class?: string;
 	alt?: string;
 	position?: string;
 	basePath?: string;
 	loading?: "eager" | "lazy";
+	widths?: number[];
+	sizes?: string;
+	frame?: "fixed" | "natural";
 }
 
 import { Image } from "astro:assets";
-import { url } from "../../utils/url-utils";
 
-const { id, src, alt, position = "center", basePath = "/", loading = "lazy" } = Astro.props;
+const { id, src, alt, position = "center", basePath = "/", loading = "lazy", widths, sizes } = Astro.props;
 const className = Astro.props.class;
 
 const isLocal = !(
@@ -23,30 +27,15 @@ const isLocal = !(
 	src.startsWith("https") ||
 	src.startsWith("data:")
 );
-const isPublic = src.startsWith("/");
+const img = isLocal ? Astro.props.metadata ?? await localImage(src, basePath) : undefined;
+if (isLocal && src && !img) console.warn("Missing image", basePath, src);
+const responsive = img && widths?.length && sizes && !["svg", "gif"].includes(img.format)
+	? { widths, sizes, width: Math.min(img.width, widths[1] ?? widths[0]), quality: 83 }
+	: {};
 
-// TODO temporary workaround for images dynamic import
-// https://github.com/withastro/astro/issues/3373
-// biome-ignore lint/suspicious/noImplicitAnyLet: <check later>
-let img: ImageMetadata | undefined;
-if (isLocal) {
-	const files = import.meta.glob<ImageMetadata>("../../**", {
-		import: "default",
-	});
-	let normalizedPath = path
-		.normalize(path.join("../../", basePath, src))
-		.replace(/\\/g, "/");
-	const file = files[normalizedPath];
-	if (!file) {
-		console.error(
-			`\n[ERROR] Image file not found: ${normalizedPath.replace("../../", "src/")}`,
-		);
-	} else {
-		img = await file();
-	}
-}
-
-const imageClass = "w-full h-full object-cover";
+const { frame } = Astro.props;
+const frameStyle = img && frame ? await coverFrame(img, src, basePath, frame === "fixed") : undefined;
+const imageClass = frame ? "w-full h-full object-contain" : "w-full h-full object-cover";
 const imageStyle = `object-position: ${position}`;
 
 // 检查是否是 Bilibili 图片
@@ -54,8 +43,8 @@ const isBilibiliImage = !isLocal && src.includes("hdslb.com");
 // 对于外部图片（特别是Bilibili），需要设置referrerpolicy避免403错误
 const referrerPolicy = !isLocal && isBilibiliImage ? "no-referrer" : undefined;
 ---
-<div id={id} class:list={[className, 'overflow-hidden relative']}>
+<div id={id} class:list={[className, 'overflow-hidden relative', { "cover-frame": frame }]} style={frameStyle}>
     <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div>
-    {isLocal && img && <Image src={img} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} decoding="async"/>}
-    {!isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} decoding="async" referrerpolicy={referrerPolicy} crossorigin={isBilibiliImage ? "anonymous" : undefined}/>}
+    {isLocal && img && <Image src={img} {...responsive} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} decoding="async"/>}
+    {!isLocal && <img src={assetUrl(src)} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} decoding="async" referrerpolicy={referrerPolicy} crossorigin={isBilibiliImage ? "anonymous" : undefined}/>}
 </div>

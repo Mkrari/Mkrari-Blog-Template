@@ -10,6 +10,7 @@ interface Props {
 const { class: className, style } = Astro.props;
 ---
 
+<blog-calendar style="display: contents">
 <WidgetLayout
 	id="calendar-widget"
 	class={`hidden md:block contribution-widget ${className || ""}`}
@@ -53,7 +54,7 @@ const { class: className, style } = Astro.props;
 		<strong id="contribution-count">0</strong>
 		<span>篇文章贡献</span>
 		<i aria-hidden="true"></i>
-		<span id="contribution-status">点击绿色格子查看文章</span>
+		<span id="contribution-status" aria-live="polite">点击绿色格子查看文章</span>
 	</div>
 
 	<div class="contribution-chart">
@@ -71,7 +72,7 @@ const { class: className, style } = Astro.props;
 			<div
 				id="contribution-grid"
 				class="contribution-grid"
-				role="grid"
+				role="group"
 				aria-label="全年文章贡献图"
 			></div>
 		</div>
@@ -98,236 +99,395 @@ const { class: className, style } = Astro.props;
 		<div id="contribution-posts-list" class="contribution-posts-list"></div>
 	</div>
 </WidgetLayout>
+</blog-calendar>
 
 <script>
-	type CalendarPost = {
-		id: string;
-		title: string;
-		date: string;
+	import { url } from "@utils/url-utils";
+	type CalendarPost = { id: string; title: string; date: string; url?: string };
+	const SVG_NS = "http://www.w3.org/2000/svg";
+	let postsPromise: Promise<CalendarPost[]> | null = null;
+
+	const isLeapYear = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+	const localDate = (y: number, m: number, d: number) => {
+		const dt = new Date(y, m, d, 12, 0, 0, 0);
+		if (y >= 0 && y < 100) dt.setFullYear(y);
+		return dt;
+	};
+	const daysInMonth = (y: number, m: number) => localDate(y, m, 0).getDate();
+	const formatDateKey = (d: Date) =>
+		`${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+	const resolveDateInYear = (sourceKey: string, year: number, fallback: string): string => {
+		const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sourceKey);
+		if (!match) return fallback;
+		const m = Math.min(12, Math.max(1, Number(match[2])));
+		const d = Math.min(daysInMonth(year, m), Math.max(1, Number(match[3])));
+		return `${String(year).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 	};
 
-	const chart = document.getElementById("calendar-widget");
+	const createChevronSvg = (): SVGSVGElement => {
+		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.setAttribute("aria-hidden", "true");
+		svg.setAttribute("viewBox", "0 0 24 24");
+		const path = document.createElementNS(SVG_NS, "path");
+		path.setAttribute("fill", "currentColor");
+		path.setAttribute("d", "m9.4 18.4-1.4-1.4 5-5-5-5 1.4-1.4 6.4 6.4z");
+		svg.append(path);
+		return svg;
+	};
 
-	if (chart && !chart.dataset.contributionReady) {
-		chart.dataset.contributionReady = "true";
+	function loadPosts(): Promise<CalendarPost[]> {
+		postsPromise ??= fetch(url("/api/calendar-data.json")).then(async (response) => {
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			return await response.json() as CalendarPost[];
+		}).catch((error) => {
+			postsPromise = null;
+			console.warn("Calendar unavailable", error);
+			return [];
+		});
+		return postsPromise;
+	}
 
-		const today = new Date();
-		const currentRealYear = today.getFullYear();
-		let currentYear = currentRealYear;
-		let selectedDate = "";
-		let allPosts: CalendarPost[] = [];
-		const postsByDate = new Map<string, CalendarPost[]>();
+	class BlogCalendar extends HTMLElement {
+		private controller: AbortController | null = null;
 
-		const dom = {
-			year: chart.querySelector<HTMLElement>("#contribution-year"),
-			count: chart.querySelector<HTMLElement>("#contribution-count"),
-			status: chart.querySelector<HTMLElement>("#contribution-status"),
-			months: chart.querySelector<HTMLElement>("#contribution-months"),
-			grid: chart.querySelector<HTMLElement>("#contribution-grid"),
-			prev: chart.querySelector<HTMLButtonElement>("#contribution-prev-year"),
-			next: chart.querySelector<HTMLButtonElement>("#contribution-next-year"),
-			current: chart.querySelector<HTMLButtonElement>(
-				"#contribution-current-year",
-			),
-			postsTitle: chart.querySelector<HTMLElement>(
-				"#contribution-posts-title",
-			),
-			postsMeta: chart.querySelector<HTMLElement>(
-				"#contribution-posts-meta",
-			),
-			postsList: chart.querySelector<HTMLElement>(
-				"#contribution-posts-list",
-			),
-		};
-
-		const dateKey = (date: Date) =>
-			`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
-		const mondayIndex = (date: Date) => (date.getDay() + 6) % 7;
-
-		const daysBetween = (from: Date, to: Date) =>
-			Math.round((to.getTime() - from.getTime()) / 86_400_000);
-
-		function contributionLevel(count: number) {
-			return count > 0 ? 4 : 0;
+		disconnectedCallback() {
+			this.controller?.abort();
+			this.controller = null;
 		}
 
-		function renderMonths(firstDay: Date, leadingDays: number) {
-			if (!dom.months) return;
+		connectedCallback() {
+			this.controller?.abort();
+			const controller = (this.controller = new AbortController());
+			const { signal } = controller;
 
-			dom.months.innerHTML = Array.from({ length: 12 }, (_, month) => {
-				const monthStart = new Date(currentYear, month, 1);
-				const offset = leadingDays + daysBetween(firstDay, monthStart);
-				const week = Math.floor(offset / 7) + 1;
-				return `<span style="grid-column:${week}">${month + 1}月</span>`;
-			}).join("");
-		}
-
-		function renderPosts(posts: CalendarPost[], selected = false) {
-			if (!dom.postsList || !dom.postsTitle || !dom.postsMeta) return;
-
-			if (selected) {
-				dom.postsTitle.textContent = "本格贡献文章";
-				dom.postsMeta.textContent = posts.length
-					? `${posts.length} 篇`
-					: "暂无文章";
-			} else {
-				dom.postsTitle.textContent = "最近的创作";
-				dom.postsMeta.textContent = posts.length ? `${currentYear} 年` : "";
-			}
-
-			if (posts.length === 0) {
-				dom.postsList.innerHTML =
-					'<p class="contribution-empty">这一格还没有留下创作记录。</p>';
-				return;
-			}
-
-			dom.postsList.innerHTML = posts
-				.slice(0, selected ? 8 : 3)
-				.map(
-					(post, index) => `
-						<a href="/posts/${post.id}/" class="contribution-post">
-							<span>${String(index + 1).padStart(2, "0")}</span>
-							<strong>${post.title}</strong>
-							<svg aria-hidden="true" viewBox="0 0 24 24">
-								<path fill="currentColor" d="m9.4 18.4-1.4-1.4 5-5-5-5 1.4-1.4 6.4 6.4z"/>
-							</svg>
-						</a>
-					`,
-				)
-				.join("");
-		}
-
-		function renderChart() {
+			const q = <T extends Element>(s: string) => this.querySelector<T>(s);
+			const dom = {
+				year: q<HTMLElement>("#contribution-year"),
+				count: q<HTMLElement>("#contribution-count"),
+				status: q<HTMLElement>("#contribution-status"),
+				months: q<HTMLElement>("#contribution-months"),
+				grid: q<HTMLElement>("#contribution-grid"),
+				prev: q<HTMLButtonElement>("#contribution-prev-year"),
+				next: q<HTMLButtonElement>("#contribution-next-year"),
+				current: q<HTMLButtonElement>("#contribution-current-year"),
+				postsTitle: q<HTMLElement>("#contribution-posts-title"),
+				postsMeta: q<HTMLElement>("#contribution-posts-meta"),
+				postsList: q<HTMLElement>("#contribution-posts-list"),
+			};
 			if (!dom.grid || !dom.year || !dom.count || !dom.status) return;
 
-			dom.year.textContent = String(currentYear);
-			dom.current?.classList.toggle(
-				"is-visible",
-				currentYear !== currentRealYear,
-			);
+			const today = new Date();
+			const currentRealYear = today.getFullYear();
+			const todayKey = formatDateKey(today);
 
-			const firstDay = new Date(currentYear, 0, 1);
-			const daysInYear =
-				(new Date(currentYear + 1, 0, 1).getTime() -
-					firstDay.getTime()) /
-				86_400_000;
-			const leadingDays = mondayIndex(firstDay);
-			const totalSlots = 53 * 7;
-			const cells: string[] = [];
-			let yearContributionCount = 0;
+			let currentYear = currentRealYear;
+			let renderedYear: number | null = null;
+			let selectedDate = "";
+			let activeDate = todayKey;
+			let leadingDays = 0;
+			let totalWeeks = 53;
+			let lastValidSlot = 0;
+			let allPosts: CalendarPost[] = [];
+			const postsByDate = new Map<string, CalendarPost[]>();
+			const cellByDate = new Map<string, HTMLButtonElement>();
+			let slots: (HTMLButtonElement | null)[] = [];
 
-			renderMonths(firstDay, leadingDays);
+			const revealCell = (cell: HTMLElement) => {
+				const graph = dom.grid?.parentElement;
+				if (!graph || graph.scrollWidth <= graph.clientWidth) return;
+				const c = cell.getBoundingClientRect();
+				const g = graph.getBoundingClientRect();
+				if (c.left < g.left) graph.scrollLeft -= g.left - c.left + 8;
+				else if (c.right > g.right) graph.scrollLeft += c.right - g.right + 8;
+			};
 
-			for (let slot = 0; slot < totalSlots; slot++) {
-				const dayOffset = slot - leadingDays;
-				if (dayOffset < 0 || dayOffset >= daysInYear) {
-					cells.push('<span class="contribution-cell is-empty"></span>');
-					continue;
+			const setActiveDate = (nextKey: string) => {
+				if (!cellByDate.has(nextKey)) return;
+				if (activeDate && activeDate !== nextKey) {
+					const prev = cellByDate.get(activeDate);
+					if (prev) prev.tabIndex = -1;
 				}
+				activeDate = nextKey;
+				const next = cellByDate.get(nextKey);
+				if (next) next.tabIndex = 0;
+			};
 
-				const date = new Date(currentYear, 0, dayOffset + 1);
-				const key = dateKey(date);
-				const posts = postsByDate.get(key) || [];
-				const count = posts.length;
-				const level = contributionLevel(count);
+			const updateCell = (btn: HTMLButtonElement, key: string) => {
+				const count = postsByDate.get(key)?.length ?? 0;
+				const level = Math.min(count, 4);
 				const isSelected = key === selectedDate;
-				yearContributionCount += count;
+				btn.className = `contribution-cell contribution-level-${level}${isSelected ? " is-selected" : ""}`;
+				btn.dataset.date = key;
+				btn.dataset.count = String(count);
+				btn.setAttribute("aria-label", `${key}，${count} 篇文章`);
+				btn.setAttribute("aria-pressed", String(isSelected));
+				btn.title = `${key} · ${count ? `${count} 篇文章` : "暂无文章"}`;
+				btn.tabIndex = key === activeDate ? 0 : -1;
+			};
 
-				cells.push(`
-					<button
-						type="button"
-						class="contribution-cell contribution-level-${level}${isSelected ? " is-selected" : ""}"
-						data-date="${key}"
-						data-count="${count}"
-						aria-label="${key}，${count} 篇文章"
-						aria-pressed="${isSelected}"
-						title="${key} · ${count ? `${count} 篇文章` : "暂无文章"}"
-					></button>
-				`);
-			}
-
-			dom.grid.innerHTML = cells.join("");
-			dom.count.textContent = String(yearContributionCount);
-
-			const yearlyPosts = allPosts
-				.filter((post) => post.date.startsWith(`${currentYear}-`))
-				.sort((a, b) => b.date.localeCompare(a.date));
-
-			if (selectedDate) {
-				const posts = postsByDate.get(selectedDate) || [];
-				dom.status.textContent = posts.length
-					? `已选中一个有 ${posts.length} 篇文章的贡献格`
-					: "已选中一个空白贡献格";
-				renderPosts(posts, true);
-			} else {
-				dom.status.textContent = "点击绿色格子查看文章";
-				renderPosts(yearlyPosts);
-			}
-		}
-
-		dom.grid?.addEventListener("click", (event) => {
-			const cell = (event.target as HTMLElement).closest<HTMLButtonElement>(
-				".contribution-cell[data-date]",
-			);
-			if (!cell) return;
-
-			const key = cell.dataset.date || "";
-			selectedDate = selectedDate === key ? "" : key;
-			renderChart();
-		});
-
-		dom.prev?.addEventListener("click", () => {
-			currentYear -= 1;
-			selectedDate = "";
-			renderChart();
-		});
-
-		dom.next?.addEventListener("click", () => {
-			currentYear += 1;
-			selectedDate = "";
-			renderChart();
-		});
-
-		dom.current?.addEventListener("click", () => {
-			currentYear = currentRealYear;
-			selectedDate = "";
-			renderChart();
-		});
-
-		renderChart();
-
-		fetch("/api/calendar-data.json")
-			.then((response) => response.json())
-			.then((data: CalendarPost[]) => {
-				if (!Array.isArray(data)) return;
-				allPosts = data;
-				for (const post of allPosts) {
-					const posts = postsByDate.get(post.date) || [];
-					posts.push(post);
-					postsByDate.set(post.date, posts);
+			const renderMonths = (lead: number, weeks: number) => {
+				if (!dom.months) return;
+				dom.months.style.gridTemplateColumns = `repeat(${weeks}, minmax(0, 1fr))`;
+				const frag = document.createDocumentFragment();
+				const jan1 = Date.UTC(currentYear, 0, 1);
+				for (let m = 0; m < 12; m++) {
+					const offset = lead + Math.round((Date.UTC(currentYear, m, 1) - jan1) / 86_400_000);
+					const span = document.createElement("span");
+					span.style.gridColumn = String(Math.floor(offset / 7) + 1);
+					span.textContent = `${m + 1}月`;
+					frag.append(span);
 				}
-				renderChart();
-			})
-			.catch((error) => {
-				console.error("Failed to fetch contribution data:", error);
-			});
+				dom.months.replaceChildren(frag);
+			};
+
+			const renderPosts = (posts: CalendarPost[], selected = false, resetScroll = false) => {
+				if (!dom.postsList || !dom.postsTitle || !dom.postsMeta) return;
+				dom.postsTitle.textContent = selected ? "当天的文章" : "最近的创作";
+				dom.postsMeta.textContent = selected
+					? posts.length ? `${posts.length} 篇` : "暂无文章"
+					: posts.length ? `${currentYear} 年` : "";
+
+				if (posts.length === 0) {
+					const empty = document.createElement("p");
+					empty.className = "contribution-empty";
+					empty.textContent = "暂时没有文章。";
+					dom.postsList.replaceChildren(empty);
+				} else {
+					const frag = document.createDocumentFragment();
+					(selected ? posts : posts.slice(0, 4)).forEach((post, i) => {
+						const link = document.createElement("a");
+						link.href = post.url ?? url(`/posts/${post.id}/`);
+						link.className = "contribution-post";
+						const num = document.createElement("span");
+						num.textContent = String(i + 1).padStart(2, "0");
+						const title = document.createElement("strong");
+						title.textContent = post.title;
+						link.append(num, title, createChevronSvg());
+						frag.append(link);
+					});
+					dom.postsList.replaceChildren(frag);
+				}
+				if (resetScroll) dom.postsList.scrollTop = 0;
+			};
+
+			const renderChart = (resetPostsScroll = false, refresh = false) => {
+				dom.year!.textContent = String(currentYear);
+				dom.current?.classList.toggle("is-visible", currentYear !== currentRealYear);
+
+				const yearChanged = renderedYear !== currentYear;
+				const wasFocusInGrid = yearChanged && dom.grid!.contains(document.activeElement);
+
+				if (yearChanged) {
+					const daysInYear = isLeapYear(currentYear) ? 366 : 365;
+					leadingDays = (localDate(currentYear, 0, 1).getDay() + 6) % 7;
+					totalWeeks = Math.ceil((leadingDays + daysInYear) / 7);
+					lastValidSlot = leadingDays + daysInYear - 1;
+					const totalSlots = totalWeeks * 7;
+					const fallback = currentYear === currentRealYear ? todayKey : `${String(currentYear).padStart(4, "0")}-01-01`;
+					activeDate = resolveDateInYear(activeDate, currentYear, fallback);
+
+					renderMonths(leadingDays, totalWeeks);
+					dom.grid!.style.gridTemplateColumns = `repeat(${totalWeeks}, minmax(0, 1fr))`;
+					cellByDate.clear();
+					slots = new Array<HTMLButtonElement | null>(totalSlots).fill(null);
+
+					const frag = document.createDocumentFragment();
+					let firstKey = "";
+					for (let slot = 0; slot < totalSlots; slot++) {
+						const dayOffset = slot - leadingDays;
+						if (dayOffset < 0 || dayOffset >= daysInYear) {
+							const empty = document.createElement("span");
+							empty.className = "contribution-cell is-empty";
+							empty.setAttribute("aria-hidden", "true");
+							frag.append(empty);
+							continue;
+						}
+						const key = formatDateKey(localDate(currentYear, 0, dayOffset + 1));
+						if (!firstKey) firstKey = key;
+						const btn = document.createElement("button");
+						btn.type = "button";
+						btn.dataset.slot = String(slot);
+						cellByDate.set(key, btn);
+						slots[slot] = btn;
+						frag.append(btn);
+					}
+					if (!cellByDate.has(activeDate)) activeDate = firstKey;
+					dom.grid!.replaceChildren(frag);
+					renderedYear = currentYear;
+				}
+
+				if (yearChanged || refresh) {
+					for (const [key, btn] of cellByDate) updateCell(btn, key);
+				}
+				if (yearChanged) {
+					const activeBtn = cellByDate.get(activeDate);
+					if (activeBtn) {
+						if (wasFocusInGrid) activeBtn.focus({ preventScroll: true });
+						revealCell(activeBtn);
+					}
+				}
+
+
+				const yearPrefix = `${String(currentYear).padStart(4, "0")}-`;
+				const yearlyPosts = allPosts
+					.filter((p) => p.date.startsWith(yearPrefix))
+					.sort((a, b) => b.date.localeCompare(a.date));
+
+				dom.count!.textContent = String(yearlyPosts.length);
+				if (selectedDate) {
+					const posts = postsByDate.get(selectedDate) ?? [];
+					dom.status!.textContent = posts.length ? `${selectedDate} · ${posts.length} 篇文章` : "当天还没有文章";
+					renderPosts(posts, true, resetPostsScroll);
+				} else {
+					dom.status!.textContent = "点击绿色格子查看文章";
+					renderPosts(yearlyPosts, false, resetPostsScroll);
+				}
+			};
+
+			const switchYear = (year: number) => {
+				currentYear = year;
+				selectedDate = "";
+				renderChart(true);
+			};
+
+			const applyPosts = (posts: CalendarPost[]) => {
+				allPosts = posts;
+				postsByDate.clear();
+				for (const post of posts) {
+					const bucket = postsByDate.get(post.date);
+					if (bucket) bucket.push(post);
+					else postsByDate.set(post.date, [post]);
+				}
+				renderChart(false, true);
+			};
+
+			dom.grid.addEventListener("click", (event) => {
+				const cell = (event.target as Element | null)?.closest<HTMLButtonElement>(".contribution-cell[data-date]");
+				if (!cell?.dataset.date) return;
+				const key = cell.dataset.date;
+				setActiveDate(key);
+				const previous = selectedDate;
+				selectedDate = previous === key ? "" : key;
+				if (previous) updateCell(cellByDate.get(previous)!, previous);
+				updateCell(cell, key);
+				renderChart(true);
+				if (document.activeElement !== cell) cell.focus({ preventScroll: true });
+				revealCell(cell);
+			}, { signal });
+
+			dom.grid.addEventListener("focusin", (event) => {
+				const cell = (event.target as Element | null)?.closest<HTMLButtonElement>(".contribution-cell[data-date]");
+				if (cell?.dataset.date) setActiveDate(cell.dataset.date);
+			}, { signal });
+
+			dom.grid.addEventListener("keydown", (event) => {
+				const cell = (event.target as Element | null)?.closest<HTMLButtonElement>(".contribution-cell[data-date]");
+				if (!cell || event.altKey) return;
+				const slot = Number(cell.dataset.slot);
+				if (!Number.isInteger(slot) || slot < 0 || slot >= slots.length) return;
+
+				const col = Math.floor(slot / 7);
+				const row = slot % 7;
+				let target: number | null = null;
+
+				switch (event.key) {
+					case "ArrowUp":
+						if (event.ctrlKey || event.metaKey) return;
+						event.preventDefault();
+						if (row > 0 && slots[slot - 1]) target = slot - 1;
+						break;
+					case "ArrowDown":
+						if (event.ctrlKey || event.metaKey) return;
+						event.preventDefault();
+						if (row < 6 && slots[slot + 1]) target = slot + 1;
+						break;
+					case "ArrowLeft":
+						if (event.ctrlKey || event.metaKey) return;
+						event.preventDefault();
+						if (col > 0 && slots[slot - 7]) target = slot - 7;
+						break;
+					case "ArrowRight":
+						if (event.ctrlKey || event.metaKey) return;
+						event.preventDefault();
+						if (col + 1 < totalWeeks && slots[slot + 7]) target = slot + 7;
+						break;
+					case "Home":
+						event.preventDefault();
+						target = event.ctrlKey || event.metaKey ? leadingDays : row >= leadingDays ? row : row + 7;
+						break;
+					case "End": {
+						event.preventDefault();
+						const lastColSlot = (totalWeeks - 1) * 7 + row;
+						target = event.ctrlKey || event.metaKey
+							? lastValidSlot
+							: lastColSlot <= lastValidSlot ? lastColSlot : lastColSlot - 7;
+						break;
+					}
+					default:
+						return;
+				}
+
+				if (target === null || target === slot) return;
+				const targetCell = slots[target];
+				if (!targetCell?.dataset.date) return;
+				setActiveDate(targetCell.dataset.date);
+				targetCell.focus({ preventScroll: true });
+				revealCell(targetCell);
+			}, { signal });
+
+			dom.prev?.addEventListener("click", () => switchYear(currentYear - 1), { signal });
+			dom.next?.addEventListener("click", () => switchYear(currentYear + 1), { signal });
+			dom.current?.addEventListener("click", () => {
+				const focused = document.activeElement === dom.current;
+				switchYear(currentRealYear);
+				if (focused) (dom.prev ?? dom.next ?? cellByDate.get(activeDate))?.focus({ preventScroll: true });
+			}, { signal });
+
+			const start = () => {
+				if (signal.aborted || !this.isConnected) return;
+				renderChart(false);
+				void loadPosts().then((posts) => {
+					if (!signal.aborted && this.isConnected) applyPosts(posts);
+				});
+			};
+			const widget = q<HTMLElement>('.contribution-widget');
+			if (!widget || !("IntersectionObserver" in window)) {
+				start();
+				return;
+			}
+			const observer = new IntersectionObserver(([entry]) => {
+				if (!entry.isIntersecting) return;
+				observer.disconnect();
+				start();
+			}, { rootMargin: "480px 0px" });
+			signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+			observer.observe(widget);
+		}
+	}
+
+	if (!customElements.get("blog-calendar")) {
+		customElements.define("blog-calendar", BlogCalendar);
 	}
 </script>
 
 <style is:global>
 	.contribution-widget {
-		--contribution-green-1: #d9ffd8;
-		--contribution-green-2: #a7f3a1;
-		--contribution-green-3: #6ee777;
-		--contribution-green-4: #39d353;
+		--contribution-empty: #e8edf1;
+		--contribution-green-1: #2c996e;
+		--contribution-green-2: #1c7959;
+		--contribution-green-3: #0e5c42;
+		--contribution-green-4: #06432f;
+		--contribution-ring: #14684e;
 	}
 
 	.dark .contribution-widget {
-		--contribution-green-1: #bff7b9;
-		--contribution-green-2: #8bea87;
-		--contribution-green-3: #5ede6b;
-		--contribution-green-4: #39d353;
+		--contribution-empty: color-mix(in oklch, var(--card-bg) 90%, var(--reading-muted));
+		--contribution-green-1: #248b68;
+		--contribution-green-2: #27a67a;
+		--contribution-green-3: #40c993;
+		--contribution-green-4: #80e8b8;
+		--contribution-ring: #65dbaa;
 	}
 
 	.contribution-header,
@@ -450,8 +610,13 @@ const { class: className, style } = Astro.props;
 	}
 
 	.contribution-graph {
+		overflow-x: auto;
+		scrollbar-width: thin;
+		padding: 0 3px 4px;
 		min-width: 0;
 	}
+
+	.contribution-graph > :is(.contribution-months, .contribution-grid) { min-width: 39rem; }
 
 	.contribution-months {
 		display: grid;
@@ -476,10 +641,9 @@ const { class: className, style } = Astro.props;
 	.contribution-cell {
 		aspect-ratio: 1;
 		min-width: 0;
-		border: 1px solid color-mix(in oklch, var(--deep-text) 7%, transparent);
+		border: 1px solid transparent;
 		border-radius: 0.18rem;
-		background: color-mix(in oklch, var(--card-bg) 90%, var(--deep-text) 10%);
-		box-shadow: inset 0 1px 0 color-mix(in oklch, white 24%, transparent);
+		background: var(--contribution-empty);
 		transition: box-shadow 150ms ease, transform 150ms ease;
 	}
 
@@ -509,13 +673,22 @@ const { class: className, style } = Astro.props;
 		background: var(--contribution-green-4);
 	}
 
+	@media (hover: hover) {
+		.contribution-cell[data-date]:not(.is-selected):hover {
+			box-shadow: 0 0 0 1px var(--contribution-ring);
+		}
+	}
+
 	.contribution-cell.is-selected {
 		z-index: 2;
-		outline: 2px solid color-mix(in oklch, var(--primary) 78%, white);
+		outline: 2px solid var(--contribution-ring);
 		outline-offset: 1px;
-		filter: saturate(1.12) brightness(0.9);
-		transform: scale(1.18);
-		box-shadow: 0 4px 12px color-mix(in oklch, var(--primary) 35%, transparent);
+	}
+
+	.contribution-cell:focus-visible, .contribution-navigation button:focus-visible {
+		outline: 2px solid var(--reading-heading);
+		outline-offset: 1px;
+		z-index: 3;
 	}
 
 	.contribution-footer {
@@ -537,9 +710,8 @@ const { class: className, style } = Astro.props;
 	.contribution-legend i {
 		width: 0.68rem;
 		height: 0.68rem;
-		border: 1px solid color-mix(in oklch, var(--deep-text) 7%, transparent);
 		border-radius: 0.16rem;
-		background: color-mix(in oklch, var(--card-bg) 90%, var(--deep-text) 10%);
+		background: var(--contribution-empty);
 	}
 
 	.contribution-posts {
@@ -566,7 +738,7 @@ const { class: className, style } = Astro.props;
 
 	.contribution-posts-list {
 		display: grid;
-		max-height: 8.5rem;
+		max-height: 11rem;
 		gap: 0.2rem;
 		overflow-y: auto;
 		scrollbar-color:
@@ -592,7 +764,7 @@ const { class: className, style } = Astro.props;
 
 	.contribution-post > span {
 		color: var(--contribution-green-3);
-		font-size: 0.58rem;
+		font-size: 0.68rem;
 		font-weight: 900;
 	}
 
@@ -626,8 +798,8 @@ const { class: className, style } = Astro.props;
 			gap: 2px;
 		}
 
-		.contribution-summary #contribution-status {
-			display: none;
-		}
+		.contribution-summary { flex-wrap: wrap; }
+		.contribution-summary i { display: none; }
+		.contribution-summary #contribution-status { flex-basis: 100%; }
 	}
 </style>

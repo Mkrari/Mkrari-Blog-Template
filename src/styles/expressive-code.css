@@ -225,3 +225,22 @@
     display: none !important;
   }
 }
+
+.expressive-code.collapsible .frame:focus-within .collapse-toggle-btn,
+.expressive-code.collapsed .collapse-toggle-btn {
+  opacity: 1;
+}
+.expressive-code.collapsible .collapse-toggle-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .expressive-code.collapsible .collapse-toggle-btn { opacity: 1; }
+  .expressive-code .frame:not(.has-title) pre { padding-top: 2.75rem; }
+  .expressive-code .frame :is(.copy-btn, .collapse-toggle-btn) {
+    width: 32px;
+    height: 32px;
+    top: .28rem;
+  }
+  .expressive-code.collapsible .collapse-toggle-btn { right: calc(32px + .9rem); }
+}

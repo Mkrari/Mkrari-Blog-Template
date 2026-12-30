@@ -49,6 +49,7 @@ export async function getSortedPosts() {
 	return sorted;
 }
 export type PostForList = {
+	filePath?: string;
 	id: string;
 	data: CollectionEntry<"posts">["data"];
 	url?: string; // 预计算的文章 URL
@@ -61,6 +62,7 @@ export async function getSortedPostsList(): Promise<PostForList[]> {
 
 	// delete post.body，并预计算 URL
 	const sortedPostsList = sortedFullPosts.map((post) => ({
+		filePath: post.filePath,
 		id: post.id,
 		data: post.data,
 		url: getPostUrl(post),

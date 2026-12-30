@@ -1,8 +1,13 @@
 ---
 import { Icon } from "astro-icon/components";
+import { url } from "@utils/url-utils";
 ---
 
-<article-back-button>
+<article-back-button data-fallback={url("/all/")}>
+	<button type="button" class="article-back-button reading-toggle" aria-label="沉浸阅读" aria-pressed="false" title="沉浸阅读">
+		<Icon name="material-symbols:menu-book-outline-rounded" />
+		<span>沉浸</span>
+	</button>
 	<button type="button" class="article-back-button" aria-label="返回进入文章前的页面">
 		<Icon name="material-symbols:arrow-back-rounded" />
 		<span>返回</span>
@@ -11,17 +16,42 @@ import { Icon } from "astro-icon/components";
 
 <script>
 	class ArticleBackButton extends HTMLElement {
+		private session?: AbortController;
+
+		private focusMode(enabled: boolean) {
+			document.documentElement.classList.toggle("reading-focus", enabled);
+			const toggle = this.querySelector<HTMLButtonElement>(".reading-toggle");
+			if (toggle) {
+				toggle.setAttribute("aria-pressed", String(enabled));
+				toggle.title = enabled ? "退出沉浸阅读（Esc）" : "沉浸阅读";
+				toggle.querySelector("span")!.textContent = enabled ? "退出" : "沉浸";
+			}
+			document.dispatchEvent(new Event("reading-focus-change"));
+			document.dispatchEvent(new Event("reading-layout-change"));
+		}
+
 		connectedCallback() {
-			const button = this.querySelector<HTMLButtonElement>("button");
-			if (!button || button.dataset.ready === "true") return;
-			button.dataset.ready = "true";
-			button.addEventListener("click", () => {
-				if (window.history.length > 1) {
-					window.history.back();
-					return;
-				}
-				window.location.assign("/all/");
-			});
+			this.session?.abort();
+			this.session = new AbortController();
+			const { signal } = this.session;
+			const toggle = this.querySelector<HTMLButtonElement>(".reading-toggle");
+			toggle?.addEventListener("click", () => {
+				this.focusMode(toggle.getAttribute("aria-pressed") !== "true");
+			}, { signal });
+			document.addEventListener("keydown", (event) => {
+				if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+				if (document.querySelector("dialog[open], .fancybox__container, .float-panel:not(.float-panel-closed)")) return;
+				if (document.documentElement.classList.contains("reading-focus")) this.focusMode(false);
+			}, { signal });
+			this.querySelector(".article-back-button:not(.reading-toggle)")?.addEventListener("click", () => {
+				if (window.history.length > 1) window.history.back();
+				else window.location.assign(this.dataset.fallback ?? "/");
+			}, { signal });
+		}
+
+		disconnectedCallback() {
+			this.session?.abort();
+			if (document.documentElement.classList.contains("reading-focus")) this.focusMode(false);
 		}
 	}
 
@@ -32,10 +62,21 @@ import { Icon } from "astro-icon/components";
 
 <style>
 	article-back-button {
-		position: absolute;
-		z-index: 20;
-		top: 1.2rem;
-		right: 1.25rem;
+		display: flex;
+		flex: none;
+		gap: .42rem;
+	}
+	:global(.article-toolbar) {
+		display: flex;
+		flex-direction: row-reverse;
+		align-items: center;
+		justify-content: space-between;
+		gap: .5rem;
+		margin-bottom: 1.1rem;
+	}
+	.reading-toggle[aria-pressed="true"] {
+		background: color-mix(in oklch, var(--primary) 17%, var(--card-bg));
+		color: var(--reading-heading);
 	}
 
 	.article-back-button {
@@ -71,28 +112,14 @@ import { Icon } from "astro-icon/components";
 		font-size: 1.2rem;
 	}
 
-	:global(.post-reading-summary) {
-		padding-right: 5rem;
+	:global(.article-toolbar .post-reading-summary) {
+		flex-wrap: wrap;
+		gap: .2rem 1rem;
+		align-items: center;
 	}
-
 	@media (max-width: 640px) {
-		article-back-button {
-			top: 1rem;
-			right: 1rem;
-		}
-
-		.article-back-button {
-			width: 2.35rem;
-			height: 2.35rem;
-			padding: 0;
-		}
-
-		.article-back-button span {
-			display: none;
-		}
-
-		:global(.post-reading-summary) {
-			padding-right: 3rem;
-		}
+		.article-back-button { width: 44px; height: 44px; padding: 0; }
+		.article-back-button span { display: none; }
+		:global(.article-toolbar .post-reading-summary) { gap: .28rem .55rem; padding: .3rem 0; border: none; background: transparent; }
 	}
 </style>

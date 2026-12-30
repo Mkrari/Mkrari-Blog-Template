@@ -1,84 +1,124 @@
 <div align="center">
 
-# Mkrari Blog
+# Mkrari Blog Template
 
-一个专注阅读体验、内容归档与轻量部署的 Astro 个人博客。
+基于 Astro 的静态博客模板，用 Markdown 写作，按主题和时间整理文章。
 
 [![Astro](https://img.shields.io/badge/Astro-7-BC52EE?logo=astro&logoColor=white)](https://astro.build/)
 [![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)](https://svelte.dev/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 
-[在线站点](https://mkrari.cn/) · [English](./REAME-en.md) · [开始使用](#快速开始)
+[快速开始](#快速开始) · [在线示例](https://mkrari.cn/) · [更新日志](./CHANGELOG.md) · [English](./REAME-en.md)
 
 </div>
 
-![Mkrari Blog 首页预览](./docs/home-preview.webp)
+[![浅色首页，学习札记封面与最近文章联动，下方按主题阅读](./docs/home-preview.webp)](./docs/home-preview.webp)
 
-## 项目简介
+<details>
+<summary>展开 v8.3.0 桌面与手机预览</summary>
 
-Mkrari Blog 是基于 [Mizuki](https://github.com/LyraVoid/Mizuki) 与 [Fuwari](https://github.com/saicaca/fuwari) 定制的静态博客。项目保留了鲜明的沉浸式壁纸、响应式卡片布局和丰富的 Markdown 能力，同时将重点放在文章阅读、分类归档、站内搜索和部署效率上。
+| 文章目录 · 暗色 | 归档 · 多标签筛选 | 沉浸阅读 |
+| :---: | :---: | :---: |
+| [![按原图比例展示的文章缩略图](./docs/directory-preview.webp)](./docs/directory-preview.webp) | [![按多个标签筛选的时间线](./docs/archive-preview.webp)](./docs/archive-preview.webp) | [![暗色沉浸阅读模式](./docs/reading-preview.webp)](./docs/reading-preview.webp) |
 
-## 主要特性
+<p align="center">
+  <a href="./docs/mobile-preview.webp"><img src="./docs/mobile-preview.webp" height="420" alt="手机端暗色首页"></a>
+  <a href="./docs/mobile-archive.webp"><img src="./docs/mobile-archive.webp" height="420" alt="手机端浅色归档"></a>
+</p>
 
-- Astro 7、Svelte 5、Tailwind CSS 3 与 TypeScript
-- 文章目录、分类、标签、归档和 Pagefind 本地全文搜索
-- Markdown 扩展、代码高亮、KaTeX 数学公式与 Mermaid 图表
-- 明暗主题、响应式布局、桌面/移动端壁纸与文章目录
-- RSS / Atom、站点地图、友链、评论、点赞与分享海报
-- 评论和统计均可独立关闭；Twikoo 按需加载，不阻塞首屏
-- 图片延迟解码、字体子集化、CSS 压缩和静态资源缓存
+</details>
 
 ## 快速开始
 
-需要 Node.js **22.23.4 或更高版本**和 pnpm。安装依赖前，可运行 `node --version` 确认 Node.js 版本。
+准备好 Git、Node.js 和 pnpm。首次运行可以直接使用仓库里的 7 篇示例文章，无需创建 `.env` 或申请任何服务密钥。
+
+| 工具 | v8.3.0 环境 |
+| --- | --- |
+| Node.js | Astro 7.4.13 要求 **Node.js ≥ 22.23.4**。本版已在 Node.js 24.13.0 上验证。 |
+| pnpm | [package.json](./package.json) 指定 **11.7.0**。如未安装，可运行 `npm install --global pnpm@11.7.0`。 |
+
+用 `node --version` 和 `pnpm --version` 确认版本后，克隆模板并启动开发服务器。
 
 ```bash
-git clone https://github.com/Mkrari/Mkrari_blog.git
-cd Mkrari_blog
-pnpm install
+git clone https://github.com/Mkrari/Mkrari-Blog-Template.git
+cd Mkrari-Blog-Template
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-开发服务器默认运行在 `http://localhost:4327/`。
+打开终端显示的本地地址。默认是 [http://localhost:4321/](http://localhost:4321/)，端口占用时 Astro 会尝试下一个可用端口。
+
+> 首次启动看到 `CONTENT_REPO_URL not set` 时，模板会继续使用本地文章。只用本地内容时，可在项目根目录的 `.env` 中单独写入 `ENABLE_CONTENT_SYNC=false`。未配置 Supabase 时，点赞记录保存在当前浏览器中。
+
+## 写第一篇文章
+
+在项目根目录另开一个终端，运行下面的命令。
 
 ```bash
-pnpm run check   # 类型与 Astro 检查
-pnpm build       # 静态构建、Pagefind 索引和字体子集化
-pnpm preview     # 本地预览生产构建
-pnpm new-post    # 创建文章
+pnpm new-post hello/index
 ```
 
-## 内容与配置
+打开生成的 `src/content/posts/hello/index.md`，将内容替换为以下示例。
 
-- `src/config.ts`：站点信息、导航、个人资料、评论、统计与主题设置
-- `src/content/posts/`：博客文章；推荐每篇文章使用独立目录
-- `src/content/spec/`：关于页、友链页等特殊页面内容
-- `src/data/friends.ts`：友链数据
-- `src/data/directory-covers.ts`：文章目录封面
-- `public/`：直接发布的图片、脚本和图标
-- `assets/fonts-source/`：仅供构建使用的字体源文件，不会原样发布
-
-文章示例：
-
-```yaml
+```markdown
 ---
 title: 我的第一篇文章
-published: 2026-01-01
-description: 一段简短摘要
-image: ./cover.webp
-tags: [Astro, Blog]
-category: 随笔
+published: 2026-12-30
+description: 记录搭建博客的第一天。
+image: ""
+tags: [学习札记]
 draft: false
-comment: true
+comment: false
 ---
+
+从这里开始写正文。
 ```
 
-统计、评论和其他第三方服务均在 `src/config.ts` 中显式启用。公开模板默认不包含任何私有站点 ID、接口地址或密钥。
+- 文章目录按 `tags` 分组。每篇文章可以出现在多个主题下。
+- 如需封面，把 `cover.webp` 放到 `index.md` 旁，将 `image` 设为 `./cover.webp`。留空也能发布。
+- 将 `draft` 设为 `true` 可保留草稿。更多写法见[示例文章](./src/content/posts/)。
 
-## 部署
+## 配置站点
 
-运行 `pnpm build` 后，将 `dist/` 部署到 Vercel、Netlify、Cloudflare Pages、GitHub Pages 或其他静态托管平台。部署前请修改 `siteConfig.siteURL`；Vercel 缓存规则已包含在 `vercel.json`。
+先在 [src/config.ts](./src/config.ts) 中把 `siteConfig.siteURL` 改为你的完整站点地址，保留末尾的 `/`。再修改站名、`profileConfig` 个人资料和 `navBarConfig` 导航。
+
+| 要修改的内容 | 文件或目录 |
+| --- | --- |
+| 关于页和友链页文字 | [src/content/spec/](./src/content/spec/) |
+| 友链和主题封面 | [friends.ts](./src/data/friends.ts) 和 [directory-covers.ts](./src/data/directory-covers.ts) |
+| 原样发布的图片、图标等资源 | [public/](./public/) |
+| 构建时使用的字体源文件 | [assets/fonts-source/](./assets/fonts-source/) |
+
+### 可选服务
+
+只填写需要的配置。环境变量名见 [.env.example](./.env.example)，本地写入 `.env`，部署时在托管平台设置。请勿提交 `.env`。
+
+| 功能 | 启用方法 |
+| --- | --- |
+| Twikoo 评论 | 模板默认关闭评论，前端版本为 2.0.18。在 `src/config.ts` 填写 `commentConfig.twikoo.envId`，再把 `commentConfig.enable` 设为 `true`。示例文章还需移除 `comment: false` 或改为 `true`。 |
+| 访问统计 | 在 `src/config.ts` 配置 `umamiConfig`，用 `enabled` 和 `showStats` 分别控制统计和展示。Google Tag Manager 与 Clarity 在 `analyticsConfig` 中单独设置。 |
+| Supabase 点赞 | 运行[建表脚本](./supabase/migrations/001_create_likes.sql)，配置 `PUBLIC_SUPABASE_URL` 与 `PUBLIC_SUPABASE_ANON_KEY`。这两个值会发送到浏览器，禁止使用服务端密钥。 |
+| 外部内容仓库 | 先备份内容，再设置 `ENABLE_CONTENT_SYNC=true` 和 `CONTENT_REPO_URL`。`CONTENT_DIR` 默认是 `./content`。启动开发和构建前，[同步脚本](./scripts/sync-content.js)会用仓库中存在的 `posts`、`spec`、`data` 和 `images` 替换对应本地目录。 |
+| IndexNow | 配置 `INDEXNOW_HOST`（仅域名）和 `INDEXNOW_KEY`，在站点根目录发布同名的 `<key>.txt` 验证文件。部署完成后可运行 `pnpm submit` 提交网址。 |
+
+## 构建与部署
+
+```bash
+pnpm run check
+pnpm build
+pnpm preview
+```
+
+`pnpm run validate` 可连续执行检查和构建。`pnpm build` 会生成静态页面、Pagefind 全文索引和字体子集。**检查站内全文搜索时请使用 `pnpm preview`**，开发模式不加载 Pagefind。
+
+在托管平台选用与本地相同的 Node.js 和 pnpm 版本，安装命令填 `pnpm install --frozen-lockfile`，构建命令填 `pnpm build`，发布目录填 `dist`。支持 Vercel、Netlify、Cloudflare Pages 等静态托管平台。默认从域名根路径部署，部署到子目录时请先核对 [astro.config.mjs](./astro.config.mjs) 的 `base` 和资源路径。
+
+## 主要特性
+
+- 首页联动展示最近文章和封面，支持随机阅读、主题入口和创作日历。归档可按关键词与多个标签筛选。
+- 明暗主题、移动端布局、等比封面和沉浸阅读，支持 Markdown、代码高亮、KaTeX 公式与 Mermaid 图表。
+- 响应式壁纸、目录缩略图、本地图标和按需加载的搜索与评论。内置 RSS、Atom、站点地图和分享海报。
 
 ## 致谢与许可
 
-项目源自 [Mizuki](https://github.com/LyraVoid/Mizuki)，其上游为 [Fuwari](https://github.com/saicaca/fuwari)，并由 [Astro](https://github.com/withastro/astro) 驱动。请保留仓库中的 `LICENSE` 与 `LICENSE.MIT`，并遵循原项目及所用素材的授权要求。
+项目基于 [Mizuki](https://github.com/LyraVoid/Mizuki) 与 [Fuwari](https://github.com/saicaca/fuwari)，使用 [Astro](https://github.com/withastro/astro)、Svelte 5、Tailwind CSS 3 和 TypeScript。请保留 [LICENSE](./LICENSE) 与 [LICENSE.MIT](./LICENSE.MIT)，并遵守上游项目及所用素材的授权要求。

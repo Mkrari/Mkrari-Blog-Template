@@ -7,7 +7,7 @@
 }
 
 :root.dark {
-  --surface-border: color-mix(in oklch, var(--primary) 16%, white 8%);
+  --surface-border: color-mix(in oklch, var(--primary) 10%, transparent);
   --surface-highlight: color-mix(in oklch, var(--primary) 8%, transparent);
   --surface-shadow: 0 14px 38px rgba(0, 0, 0, 0.22);
   --surface-shadow-hover: 0 20px 48px rgba(0, 0, 0, 0.3);
@@ -46,18 +46,16 @@ body:not(.wallpaper-transparent) {
   pointer-events: none;
 }
 
-.post-card-cover-image {
-  transform: scale(1);
-  transform-origin: center;
-  transition: transform 200ms ease-out;
-  will-change: transform;
-  backface-visibility: hidden;
+.cover-frame {
+  background-color: var(--reading-soft-bg);
+  background-image: var(--cover-wash, none);
+  background-size: 100% 100%;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .blog-card:hover .post-card-cover .post-card-cover-image {
-    transform: scale(1.045);
-  }
+:root.dark .cover-frame {
+  /* Tint only the spare space around a portrait, leaving the artwork intact. */
+  background-color: rgb(22 26 43 / 22%);
+  background-blend-mode: multiply;
 }
 
 .post-card-title {
@@ -241,8 +239,36 @@ body:not(.wallpaper-transparent) {
 
 @media (prefers-reduced-motion: reduce) {
   .blog-card,
-  .post-card-cover-image,
   .profile-avatar-image {
     transition: none;
+  }
+}
+
+/* Keep decorative petals visible without obscuring type on dark cards. */
+body:not(.home-banner-intro) #canvas_sakura { opacity: .5; }
+:root.dark body:not(.home-banner-intro) #canvas_sakura { opacity: .28; }
+body:has(#post-container) #canvas_sakura { opacity: .22; }
+
+:where(a, button, input, summary, [tabindex]):focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--primary) 65%, var(--reading-heading));
+  outline-offset: 3px;
+}
+.float-panel.float-panel-closed { visibility: hidden; }
+
+/* 面板展开的第一帧就要能接收键盘焦点，visibility 不能参与过渡。 */
+#navbar .dropdown-menu,
+#navbar #search-panel,
+#navbar #search-bar-inside,
+#navbar #search-bar-inside input {
+  transition-property: transform, opacity, color, background-color, box-shadow;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  :root .onload-animation,
+  :root #post-list-container > .post-card-item,
+  :root .banner-title, :root .banner-subtitle {
+    animation-delay: 0s !important;
+    animation-duration: 1ms !important;
   }
 }

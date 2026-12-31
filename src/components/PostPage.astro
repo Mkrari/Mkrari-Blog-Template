@@ -4,6 +4,7 @@ import type { Page } from "astro";
 import { siteConfig } from "../config";
 import { widgetManager } from "../utils/widget-manager";
 import PostCard from "./PostCard.astro";
+import "../styles/mobile-post-list-fix.css";
 
 interface Props {
 	page: Page<CollectionEntry<"posts">>;
@@ -144,34 +145,8 @@ const initialLayoutClass = defaultLayout === "grid" ? "grid-mode" : "list-mode";
 	document.addEventListener("DOMContentLoaded", initLayout);
 	if (document.readyState !== "loading") initLayout();
 
-	// Swup 集成
-	function setupSwupListeners() {
-		if ((window as any)._postListSwupListenerAttached) return;
-
-		function trySetupSwup() {
-			if (typeof window !== "undefined" && (window as any).swup) {
-				(window as any).swup.hooks.on("content:replace", initLayout);
-				(window as any)._postListSwupListenerAttached = true;
-				return true;
-			}
-			return false;
-		}
-
-		if (!trySetupSwup()) {
-			let retryCount = 0;
-			const retryInterval = setInterval(() => {
-				if (trySetupSwup() || ++retryCount >= 10) {
-					clearInterval(retryInterval);
-					if (retryCount >= 10) {
-						window.addEventListener("popstate", () =>
-							requestAnimationFrame(initLayout),
-						);
-					}
-				}
-			}, 100);
-		}
-	}
-	setTimeout(setupSwupListeners, 200);
+	// This module is loaded once across Swup visits.
+	document.addEventListener("swup:page:view", initLayout);
 
 	function publishLayoutInit() {
 		const container = document.getElementById("post-list-container");
@@ -184,7 +159,6 @@ const initialLayoutClass = defaultLayout === "grid" ? "grid-mode" : "list-mode";
 			);
 		}
 	}
-	setTimeout(publishLayoutInit, 150);
 </script>
 
 <style>
@@ -207,8 +181,8 @@ const initialLayoutClass = defaultLayout === "grid" ? "grid-mode" : "list-mode";
 	/* 内容可见性 (视口外不渲染) */
 	#post-list-container > :global(*) {
 		content-visibility: auto;
-		contain-intrinsic-size: 200px;
-		transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+		contain-intrinsic-size: auto 190px;
+		transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
 		opacity: 0;
 		animation: fadeInSlide 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 		animation-delay: calc(

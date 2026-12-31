@@ -1,0 +1,70 @@
+---
+import { assetUrl, localImage } from "@utils/local-images";
+
+interface Props {
+	desktop: string | string[];
+	mobile: string | string[];
+	position?: string;
+	banner?: boolean;
+	slide?: number;
+}
+
+const { desktop, mobile, banner, position = "center", slide } = Astro.props;
+
+async function sources(value: string | string[]) {
+	const list = (Array.isArray(value) ? value : [value]).filter(Boolean);
+	const selected = slide === undefined || !list.length ? list : [list[slide % list.length]];
+	return Promise.all(selected.map(async (src) => {
+		if (/^(?:\/|https?:|data:)/i.test(src)) return assetUrl(src);
+		return (await localImage(src))?.src || src;
+	}));
+}
+
+const [large, small] = await Promise.all([sources(desktop), sources(mobile)]);
+const desktopUrls = large.length ? large : small;
+const mobileUrls = small.length ? small : large;
+if (!desktopUrls.length) return null;
+const random = desktopUrls.length > 1 || mobileUrls.length > 1;
+const loading = slide ? "lazy" : "eager";
+const id = banner && slide === undefined ? "banner" : undefined;
+const key = banner ? "banner" : "wallpaper";
+const imageClass = "object-cover h-full w-full";
+---
+
+{random ? (
+	<script is:inline define:vars={{ desktopUrls, mobileUrls, key, id, imageClass, position }}>
+		// Build the whole picture before setting src to avoid downloading its fallback first.
+		(function () {
+			function pick(list, device) {
+				if (list.length < 2) return list[0];
+				const storage = key + "_" + device + "_index";
+				const last = Number.parseInt(sessionStorage.getItem(storage) ?? "-1");
+				const available = list.map((_, index) => index).filter((index) => index !== last);
+				const next = available[Math.floor(Math.random() * available.length)];
+				sessionStorage.setItem(storage, String(next));
+				return list[next];
+			}
+			const picture = document.createElement("picture");
+			picture.className = "block w-full h-full";
+			const source = document.createElement("source");
+			source.media = "(min-width: 768px)";
+			source.srcset = pick(desktopUrls, "desktop");
+			const img = document.createElement("img");
+			if (id) img.id = id;
+			img.className = imageClass;
+			img.style.objectPosition = position;
+			img.alt = "";
+			img.decoding = "async";
+			picture.append(source, img);
+			img.src = pick(mobileUrls, "mobile");
+			document.currentScript.before(picture);
+		})();
+	</script>
+) : (
+	<picture class="block w-full h-full">
+		<source media="(min-width: 768px)" srcset={desktopUrls[0]} />
+		<img id={id} src={mobileUrls[0]} alt="" class={imageClass}
+			style={{ objectPosition: position }} loading={loading}
+			fetchpriority={banner && !slide ? "high" : "auto"} decoding="async" />
+	</picture>
+)}

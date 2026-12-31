@@ -1,7 +1,7 @@
-import { getSortedPosts } from "../../utils/content-utils";
+import { getSortedPostsList } from "../../utils/content-utils";
 
 export async function GET() {
-	const posts = await getSortedPosts();
+	const posts = await getSortedPostsList();
 
 	const allPostsData = posts.map((post) => {
 		const date = new Date(post.data.published);
@@ -11,6 +11,7 @@ export async function GET() {
 
 		return {
 			id: post.id,
+			url: post.url,
 			title: post.data.title,
 			date: `${year}-${month}-${day}`,
 		};

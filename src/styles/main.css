@@ -5,25 +5,6 @@
 @import "./gradient-buttons.css";
 /* 加密内容样式已移除，现在直接使用非加密文章的样式 */
 
-/* 导入 ZenMaruGothic-Medium 字体 */
-@font-face {
-  font-family: "ZenMaruGothic-Medium";
-  src: url("/assets/font/ZenMaruGothic-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-
-/* 导入文津宋体 */
-@font-face {
-  font-family: "WenJinMinchoP0-Regular";
-  src: url("/assets/font/WenJinMinchoP0-Regular.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -431,16 +412,6 @@ html {
     @apply absolute top-full left-0 pt-2 opacity-0 invisible pointer-events-none transition-all duration-200 ease-out transform translate-y-[-8px] z-50;
   }
 
-  .dropdown-container:hover .dropdown-menu,
-  .dropdown-container:focus-within .dropdown-menu {
-    @apply opacity-100 visible pointer-events-auto translate-y-0;
-  }
-
-  .dropdown-container:hover .dropdown-arrow,
-  .dropdown-container:focus-within .dropdown-arrow {
-    @apply rotate-180;
-  }
-
   .dropdown-content {
     @apply bg-[var(--float-panel-bg)] rounded-[var(--radius-large)] shadow-xl dark:shadow-none border border-black/5 dark:border-white/10 py-2 min-w-[12rem];
   }
@@ -462,6 +433,10 @@ html {
     @apply max-h-0 overflow-hidden transition-all duration-300 ease-in-out;
   }
 
+  .mobile-dropdown:not([data-expanded="true"]) .mobile-submenu {
+    visibility: hidden;
+  }
+
   .mobile-dropdown[data-expanded="true"] .mobile-submenu {
     @apply max-h-96;
   }
@@ -470,24 +445,10 @@ html {
     @apply rotate-180;
   }
 
-  /* 响应式隐藏 */
-  @media (max-width: 768px) {
-    .dropdown-container {
-      @apply hidden;
-    }
-  }
-
-  /* 无障碍支持 */
-  .dropdown-container:focus-within .dropdown-menu {
-    @apply opacity-100 visible pointer-events-auto translate-y-0;
-  }
-
-  .dropdown-item:focus {
-    @apply outline-none;
-  }
-
-  .mobile-dropdown button:focus {
-    @apply outline-none;
+  .dropdown-item:focus-visible,
+  .mobile-dropdown button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
   }
 
   .meta-icon {

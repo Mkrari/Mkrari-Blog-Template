@@ -15,6 +15,7 @@ import remarkDirective from "remark-directive";
 import remarkGithubAdmonitionsToDirectives from "remark-github-admonitions-to-directives";
 import remarkMath from "remark-math";
 import remarkSectionize from "remark-sectionize";
+import { uiIcons } from "./scripts/ui-icons.mjs";
 import { siteConfig } from "./src/config.ts";
 import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.js";
 import { pluginLanguageBadge } from "./src/plugins/expressive-code/language-badge.ts";
@@ -168,6 +169,7 @@ export default defineConfig({
 		}),
 	},
 	vite: {
+		define: { __BLOG_UI_ICONS__: JSON.stringify(uiIcons) },
 		build: {
 			// esbuild tolerates the existing Astro/Svelte global selector syntax.
 			cssMinify: "esbuild",

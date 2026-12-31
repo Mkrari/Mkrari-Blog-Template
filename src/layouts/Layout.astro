@@ -20,7 +20,11 @@ import {
 import { defaultFavicons } from "../constants/icon";
 import type { Favicon } from "../types/config";
 import { pathsEqual, url } from "../utils/url-utils";
-import "../styles/tailwind.css";
+// Load the theme explicitly. Image discovery must not decide which CSS is bundled.
+import "../styles/variables.styl";
+import "../styles/main.css";
+import "../styles/scrollbar.css";
+import "../styles/widget-responsive.css";
 import "../styles/mobile-navbar.css";
 import "../styles/wallpaper-navbar-transparent.css";
 import "../styles/fancybox-custom.css";
@@ -139,6 +143,17 @@ const clarityEnabled =
 
 // 构建字体配置的 CSS 变量
 // ASCII 字体优先级最高（用于英文、数字等），CJK 字体作为回退
+// compress-fonts.js emits these after Vite. Register only the configured files.
+const localFontFaces = [siteConfig.font?.asciiFont, siteConfig.font?.cjkFont]
+	.flatMap((font) => (font?.localFonts ?? []).map((file) => {
+		const name = file.replace(/\.(?:ttf|otf)$/i, ".woff2");
+		if (!/\.(?:woff|woff2)$/i.test(name)) return "";
+		const href = url("/assets/font/" + encodeURIComponent(name));
+		const family = JSON.stringify(font.fontFamily).replaceAll("<", "\\3c ");
+		const weight = /Medium/i.test(file) ? 500 : 400;
+		return `@font-face{font-family:${family};src:url("${href}");font-weight:${weight};font-display:swap}`;
+	})).join("\n");
+
 let bodyFontFamily = "";
 if (siteConfig.font) {
 	const fonts: string[] = [];
@@ -184,6 +199,7 @@ if (siteConfig.font) {
 	data-overlayscrollbars-initialize
 >
 	<head>
+		{localFontFaces && <style is:inline set:html={localFontFaces} />}
 		<script
 			is:inline
 			define:vars={{
@@ -683,16 +699,6 @@ function disableAnimation() {
 				banner.classList.remove("opacity-0", "scale-105");
 			}
 
-			// Handle mobile single image banner - 使用与电脑端相同的逻辑
-			const mobileBanner = document.querySelector(
-				'.block.md\\:hidden[alt="Mobile banner image of the blog"]',
-			);
-			if (mobileBanner && !document.getElementById("banner-carousel")) {
-				// 移动端使用与电脑端相同的初始化逻辑
-				mobileBanner.classList.remove("opacity-0", "scale-105");
-				mobileBanner.classList.add("opacity-100");
-			}
-
 			// Handle carousel banner - 立即初始化，移除延迟
 			const carousel = document.getElementById("banner-carousel");
 			if (carousel) {
@@ -703,18 +709,8 @@ function disableAnimation() {
 	}
 
 	function initCarousel() {
-		const carouselItems = document.querySelectorAll(".carousel-item");
-		// 根据屏幕尺寸过滤有效的轮播项
-		const isMobile = window.innerWidth < 768; // md breakpoint
-		const validItems = Array.from(carouselItems).filter((item) => {
-			if (isMobile) {
-				// 移动端：只显示有mobile图片的项目
-				return item.querySelector(".block.md\\:hidden");
-			} else {
-				// 桌面端/平板端：只显示有desktop图片的项目
-				return item.querySelector(".hidden.md\\:block");
-			}
-		});
+		const carouselItems = document.querySelectorAll("#banner-carousel .carousel-item");
+		const validItems = Array.from(carouselItems);
 
 		if (validItems.length > 1 && siteConfig.banner.carousel?.enable) {
 			let currentIndex = 0;
@@ -872,9 +868,11 @@ function disableAnimation() {
 	}
 
 	// 阅读进度条：仅在文章页显示
-	let readingProgressTicking = false;
-	function updateReadingProgress() {
-		readingProgressTicking = false;
+	let lastScroll = 0;
+	let scrollUpdatePending = false;
+	function updateScrollState() {
+		scrollUpdatePending = false;
+		updateScrollControls();
 		const bar = document.getElementById("reading-progress");
 		if (!bar) return;
 		const article = document.getElementById("post-container");
@@ -889,14 +887,15 @@ function disableAnimation() {
 		bar.style.setProperty("--reading-progress", progress.toFixed(4));
 		bar.classList.toggle("is-active", window.scrollY > 40);
 	}
-	function requestReadingProgress() {
-		if (readingProgressTicking) return;
-		readingProgressTicking = true;
-		requestAnimationFrame(updateReadingProgress);
+	function requestScrollUpdate() {
+		if (scrollUpdatePending) return;
+		scrollUpdatePending = true;
+		requestAnimationFrame(updateScrollState);
 	}
-	window.addEventListener("scroll", requestReadingProgress, { passive: true });
-	window.addEventListener("resize", requestReadingProgress, { passive: true });
-	requestReadingProgress();
+	window.addEventListener("scroll", requestScrollUpdate, { passive: true });
+	window.addEventListener("resize", requestScrollUpdate, { passive: true });
+	document.addEventListener("reading-layout-change", requestScrollUpdate);
+	requestScrollUpdate();
 
 	if (document.readyState === "loading") {
 		document.addEventListener("DOMContentLoaded", setupSakura);
@@ -1080,18 +1079,6 @@ function disableAnimation() {
 				"--content-delay",
 				"0ms",
 			);
-
-			// 简化navbar处理逻辑
-			if (bannerEnabled) {
-				const navbar = document.getElementById("navbar-wrapper");
-				if (navbar && document.body.classList.contains("lg:is-home")) {
-					const threshold =
-						window.innerHeight * (BANNER_HEIGHT / 100) - 88;
-					if (document.documentElement.scrollTop >= threshold) {
-						navbar.classList.add("navbar-hidden");
-					}
-				}
-			}
 		});
 
 		window.swup.hooks.on("content:replace", () => {
@@ -1113,13 +1100,6 @@ function disableAnimation() {
 				) {
 					setTimeout(() => {
 						(tocElement as any).init();
-					}, 100);
-				}
-
-				// 重新初始化移动端 TOC 组件
-				if (typeof (window as any).mobileTOCInit === "function") {
-					setTimeout(() => {
-						(window as any).mobileTOCInit();
 					}, 100);
 				}
 			}
@@ -1239,7 +1219,7 @@ function disableAnimation() {
 		window.swup.hooks.on("page:view", () => {
 			window.__mkrariMountTwikoo?.();
 			// 页面切换后同步阅读进度条状态
-			requestReadingProgress();
+			requestScrollUpdate();
 			// hide the temp high element when the transition is done
 			const heightExtend = document.getElementById("page-height-extend");
 			if (heightExtend) {
@@ -1344,91 +1324,35 @@ function disableAnimation() {
 		}
 	}
 
-	// 节流函数
-	function throttle(func: Function, limit: number) {
-		let inThrottle: boolean;
-		return function (this: any) {
-			const args = arguments;
-			const context = this;
-			if (!inThrottle) {
-				func.apply(context, args);
-				inThrottle = true;
-				setTimeout(() => (inThrottle = false), limit);
-			}
-		};
-	}
-
-	function scrollFunction() {
-		const scrollTop = document.documentElement.scrollTop;
+	function updateScrollControls() {
+		const top = Math.max(0, window.scrollY);
+		const content = document.getElementById("content-wrapper");
+		const contentTop = content ? content.getBoundingClientRect().top + top : 0;
+		const threshold = contentTop + Math.max(320, window.innerHeight * .65);
 		const bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100);
-		// #page-shell is replaced by Swup, so always resolve the current-page
-		// controls instead of retaining references to detached elements.
-		const backToTopBtn = document.getElementById("back-to-top-btn");
-		const toc = document.getElementById("toc-wrapper");
+		const banner = document.body.classList.contains("enable-banner");
 		const navbar = document.getElementById("navbar-wrapper");
-		
-		// 尝试获取内容区域的起始位置
-		const contentWrapper = document.getElementById('content-wrapper');
-		let showBackToTopThreshold = bannerHeight + 100; // 默认回退值
+		const navThreshold = banner && document.body.classList.contains("lg:is-home") && window.innerWidth >= 1024
+			? window.innerHeight * (BANNER_HEIGHT_HOME / 100) - 88
+			: Math.max(96, bannerHeight - 88);
 
-		if (contentWrapper) {
-			const rect = contentWrapper.getBoundingClientRect();
-			// 当 content-wrapper 的顶部接近视口顶部时显示
-			// rect.top 是相对于视口的，当它小于视口高度的一半时，说明已经滚动到了内容区
-			// 或者更简单：scrollTop > contentWrapper.offsetTop
-			// 由于 offsetTop 是相对于 offsetParent 的，可能需要累加
-			// 这里我们使用 getBoundingClientRect + scrollTop 来获取绝对位置
-			const absoluteTop = rect.top + scrollTop;
-			// 只有当滚动超过内容区域起始位置一定距离后才显示
-			showBackToTopThreshold = absoluteTop + window.innerHeight / 4;
+		// The shell is replaced on every visit. Always resolve the live controls.
+		document.getElementById("back-to-top-btn")?.classList.toggle("hide", top <= threshold);
+		document.getElementById("toc-wrapper")?.classList.toggle("toc-hide", banner && top <= bannerHeight);
+		if (navbar) {
+			if (top <= navThreshold || top < lastScroll || navbar.matches(":focus-within")) {
+				navbar.classList.remove("navbar-hidden");
+			} else if (top > lastScroll && bannerEnabled) {
+				navbar.classList.add("navbar-hidden");
+			}
 		}
-
-		// 批量处理DOM操作
-		requestAnimationFrame(() => {
-			if (backToTopBtn) {
-				// 使用动态计算的阈值
-				if (scrollTop > showBackToTopThreshold) {
-					backToTopBtn.classList.remove("hide");
-				} else {
-					backToTopBtn.classList.add("hide");
-				}
-			}
-
-			if (bannerEnabled && toc) {
-				const isBannerMode = document.body.classList.contains("enable-banner");
-				if (isBannerMode) {
-					if (scrollTop > bannerHeight) {
-						toc.classList.remove("toc-hide");
-					} else {
-						toc.classList.add("toc-hide");
-					}
-				} else {
-					// In Fullscreen or None mode, always show TOC
-					toc.classList.remove("toc-hide");
-				}
-			}
-
-			if (bannerEnabled && navbar) {
-				const isHome =
-					document.body.classList.contains("lg:is-home") &&
-					window.innerWidth >= 1024;
-				const currentBannerHeight = isHome
-					? BANNER_HEIGHT_HOME
-					: BANNER_HEIGHT;
-
-				const threshold =
-					window.innerHeight * (currentBannerHeight / 100) - 88;
-				if (scrollTop >= threshold) {
-					navbar.classList.add("navbar-hidden");
-				} else {
-					navbar.classList.remove("navbar-hidden");
-				}
-			}
-		});
+		lastScroll = top;
 	}
-
-	// 使用节流优化滚动性能
-	window.onscroll = throttle(scrollFunction, 16); // 约60fps
+	document.addEventListener("focusin", (event) => {
+		if (event.target instanceof Element) {
+			event.target.closest("#navbar-wrapper")?.classList.remove("navbar-hidden");
+		}
+	});
 
 	window.onresize = () => {
 		// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text

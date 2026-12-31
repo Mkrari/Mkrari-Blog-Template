@@ -162,8 +162,8 @@ const latestDate = latestPost
 		grid-template-columns: 11rem minmax(0, 1fr) minmax(15rem, 0.55fr);
 		align-items: center;
 		gap: 2rem;
-		min-height: 21rem;
-		padding: clamp(1.5rem, 4vw, 3.25rem);
+		min-height: 17rem;
+		padding: clamp(1.35rem, 3vw, 2.5rem);
 		overflow: hidden;
 		border-radius: calc(var(--radius-large) + 0.45rem);
 		background:
@@ -225,7 +225,9 @@ const latestDate = latestPost
 	.about-intro h1 {
 		margin: 0.35rem 0 0;
 		color: var(--deep-text);
-		font-size: clamp(2rem, 4vw, 3.35rem);
+		font-size: clamp(1.9rem, 3.6vw, 2.75rem);
+		text-wrap: balance;
+		overflow-wrap: anywhere;
 		font-weight: 900;
 		letter-spacing: -0.055em;
 		line-height: 1.08;
@@ -245,6 +247,7 @@ const latestDate = latestPost
 	}
 
 	.about-links a {
+		min-height: 44px;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -320,8 +323,9 @@ const latestDate = latestPost
 	}
 
 	.about-stats span {
-		color: color-mix(in oklch, var(--deep-text) 42%, transparent);
-		font-size: 0.65rem;
+		line-height: 1.5;
+		color: var(--reading-muted);
+		font-size: .78rem;
 	}
 
 	.about-stats strong {
@@ -415,7 +419,7 @@ const latestDate = latestPost
 
 	.about-now li span {
 		margin-top: 0.15rem;
-		color: color-mix(in oklch, var(--deep-text) 45%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.68rem;
 	}
 

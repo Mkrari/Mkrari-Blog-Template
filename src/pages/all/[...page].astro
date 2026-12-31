@@ -45,12 +45,14 @@ const totalPosts = page.total;
 				<div class="all-posts-total">{totalPosts} POSTS</div>
 			</header>
 
-			<PostPage page={page}></PostPage>
-			<Pagination
+			{len ? <PostPage page={page} /> : (
+				<p class="card-base p-8 text-center">还没有公开文章。</p>
+			)}
+			{page.lastPage > 1 && <Pagination
 				class="mx-auto onload-animation"
 				page={page}
 				style={`animation-delay: calc(var(--content-delay) + ${len * 50}ms)`}
-			></Pagination>
+			/>}
 		</main>
 	</div>
 </MainGridLayout>
@@ -105,7 +107,7 @@ const totalPosts = page.total;
 
 	.all-directory-heading p {
 		margin: 0.45rem 0 0;
-		color: color-mix(in oklch, var(--deep-text) 48%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.75rem;
 		line-height: 1.55;
 	}
@@ -120,11 +122,11 @@ const totalPosts = page.total;
 	.all-posts-hero {
 		position: relative;
 		display: flex;
-		min-height: 14rem;
+		min-height: 9.75rem;
 		align-items: flex-end;
 		justify-content: space-between;
 		gap: 1.5rem;
-		padding: 2rem 2.2rem;
+		padding: 1.35rem 1.65rem;
 		overflow: hidden;
 		border: 1px solid var(--all-border);
 		border-radius: calc(var(--radius-large) + 0.25rem);
@@ -159,15 +161,15 @@ const totalPosts = page.total;
 	.all-posts-hero h1 {
 		margin: 0.22rem 0 0;
 		color: var(--deep-text);
-		font-size: clamp(2rem, 4vw, 3.15rem);
+		font-size: clamp(1.85rem, 3.2vw, 2.5rem);
 		font-weight: 900;
 		letter-spacing: -0.05em;
-		line-height: 1;
+		line-height: 1.18;
 	}
 
 	.all-posts-hero p {
 		margin: 0.7rem 0 0;
-		color: color-mix(in oklch, var(--deep-text) 54%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.82rem;
 		line-height: 1.55;
 	}
@@ -181,7 +183,7 @@ const totalPosts = page.total;
 
 	.all-posts-page-index small {
 		grid-column: 1 / -1;
-		color: color-mix(in oklch, var(--deep-text) 42%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.55rem;
 		font-weight: 800;
 		letter-spacing: 0.16em;
@@ -194,7 +196,7 @@ const totalPosts = page.total;
 	}
 
 	.all-posts-page-index i {
-		color: color-mix(in oklch, var(--deep-text) 38%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.72rem;
 		font-style: normal;
 	}
@@ -203,7 +205,7 @@ const totalPosts = page.total;
 		position: absolute;
 		top: 1.35rem;
 		right: 1.7rem;
-		color: color-mix(in oklch, var(--deep-text) 36%, transparent);
+		color: var(--reading-muted);
 		font-size: 0.58rem;
 		font-weight: 800;
 		letter-spacing: 0.13em;
@@ -215,8 +217,7 @@ const totalPosts = page.total;
 	}
 
 	.all-posts-page .blog-card {
-		--coverWidth: 35% !important;
-		min-height: 12.5rem;
+		min-height: 10.5rem;
 		border: 1px solid var(--all-border);
 		background: var(--card-bg) !important;
 		box-shadow: 0 14px 38px rgba(47, 35, 86, 0.08);
@@ -229,19 +230,6 @@ const totalPosts = page.total;
 		box-shadow: 0 21px 50px rgba(47, 35, 86, 0.14);
 	}
 
-	.all-posts-page .post-card-cover {
-		border: 1px solid color-mix(in oklch, var(--primary) 10%, transparent);
-		background: color-mix(in oklch, var(--card-bg) 92%, var(--primary) 8%);
-	}
-
-	.all-posts-page .post-card-cover-image img {
-		transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	.all-posts-page .blog-card:hover .post-card-cover-image img {
-		transform: scale(1.05);
-	}
-
 	body.wallpaper-transparent .all-posts-hero,
 	body.wallpaper-transparent .all-posts-page .blog-card,
 	body.wallpaper-transparent .all-directory-sidebar {
@@ -251,7 +239,7 @@ const totalPosts = page.total;
 
 	@media (max-width: 900px) {
 		.all-page-shell {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.all-directory-sidebar {

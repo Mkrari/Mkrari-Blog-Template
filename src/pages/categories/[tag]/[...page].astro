@@ -6,6 +6,7 @@ import PostPage from "@components/PostPage.astro";
 import { PAGE_SIZE } from "@constants/constants";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
 import { getSortedPosts } from "@utils/content-utils";
+import { url } from "@utils/url-utils";
 import { formatDateToYYYYMMDD } from "@utils/date-utils";
 import { initPostIdMap } from "@utils/permalink-utils";
 import {
@@ -36,43 +37,17 @@ const len = page.data.length;
 ---
 
 <MainGridLayout title={`${directory.name} - 目录`}>
-	<div class="card-base rounded-[var(--radius-large)] p-6 md:p-7 mb-4 onload-animation">
-		<div class="relative pl-4 md:pl-0">
-			<div
-				class="hidden md:block absolute top-1 left-[-1.125rem] w-1 h-5 rounded-md bg-[var(--primary)]"
-			>
-			</div>
-			<h1 class="text-2xl md:text-3xl font-bold text-90 mb-3">
-				{directory.name}
-			</h1>
-			<div
-				class="flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2"
-			>
-				<div class="flex items-center">
-					<div class="meta-icon">
-						<Icon
-							name="material-symbols:folder-outline-rounded"
-							class="text-xl"
-						/>
-					</div>
-					<span class="text-50 text-sm font-medium">
-						{directory.count} 篇文章
-					</span>
-				</div>
-				<div class="flex items-center">
-					<div class="meta-icon">
-						<Icon
-							name="material-symbols:edit-calendar-outline-rounded"
-							class="text-xl"
-						/>
-					</div>
-					<span class="text-50 text-sm font-medium">
-						{formatDateToYYYYMMDD(directory.firstDate)}
-					</span>
-				</div>
-			</div>
+	<header class="topic-heading card-base onload-animation">
+		<a href={url("/all/")}>
+			<Icon name="material-symbols:arrow-back-rounded" /> 全部文章
+		</a>
+		<h1>{directory.name}</h1>
+		<div>
+			<span>{directory.count} 篇文章</span>
+			<span>首篇 {formatDateToYYYYMMDD(directory.firstDate)}</span>
+			<span>更新 {formatDateToYYYYMMDD(directory.latestDate)}</span>
 		</div>
-	</div>
+	</header>
 
 	<PostPage page={page}></PostPage>
 	<Pagination
@@ -81,3 +56,31 @@ const len = page.data.length;
 		style={`animation-delay: calc(var(--content-delay) + ${len * 50}ms)`}
 	></Pagination>
 </MainGridLayout>
+
+<style>
+	body .topic-heading.card-base {
+		background: var(--reading-card-bg) !important;
+		border: 1px solid var(--surface-border);
+		box-shadow: var(--surface-shadow);
+		margin-bottom: 1rem;
+		padding: clamp(1rem, 3vw, 1.6rem);
+	}
+	.topic-heading a, .topic-heading div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .4rem 1rem;
+		align-items: center;
+		font-size: .9rem;
+		color: var(--reading-muted);
+	}
+	.topic-heading a { width: fit-content; gap: .4rem; font-weight: 650; min-height: 2.1rem; }
+	.topic-heading a:hover { color: var(--reading-heading); }
+	.topic-heading h1 {
+		margin: .25rem 0 .6rem;
+		font-size: clamp(1.7rem, 3vw, 2.2rem);
+		line-height: 1.25;
+		color: var(--reading-heading);
+		overflow-wrap: anywhere;
+		font-weight: 800;
+	}
+</style>

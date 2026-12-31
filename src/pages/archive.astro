@@ -3,32 +3,21 @@ import ArchivePanel from "@components/ArchivePanel.svelte";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getFileDirFromPath } from "@utils/url-utils";
+import { coverImage } from "@utils/local-images";
 import { getSortedPostsList } from "@utils/content-utils";
 
 const posts = await getSortedPostsList();
 const tags = [...new Set(posts.flatMap((post) => post.data.tags))];
-const contentImages = import.meta.glob<{ default: ImageMetadata }>(
-	"/src/content/posts/**/*.{jpeg,jpg,png,gif,webp,avif}",
-	{ eager: true },
-);
-const contentImagesByPath = new Map(
-	Object.entries(contentImages).map(([path, module]) => [
-		path.toLocaleLowerCase(),
-		module.default.src,
-	]),
-);
-const postsWithCovers = posts.map((post) => {
-	const image = post.data.image?.trim();
-	if (!image) return { ...post, cover: "" };
-
-	if (image.startsWith("/") || image.startsWith("http") || image.startsWith("data:")) {
-		return { ...post, cover: image };
-	}
-
-	const imageName = image.replace(/^\.\//, "");
-	const key = `/src/content/posts/${post.id.replace(/\/index$/, "")}/${imageName}`;
-	return { ...post, cover: contentImagesByPath.get(key.toLocaleLowerCase()) ?? "" };
-});
+const postsWithCovers = await Promise.all(posts.map(async (post) => {
+	const { title, tags, published, description, alias, image } = post.data;
+	return {
+		id: post.id,
+		url: post.url,
+		data: { title, tags, published, description, alias },
+		...await coverImage(image?.trim() ?? "", getFileDirFromPath(post.filePath || "")),
+	};
+}));
 ---
 
 <MainGridLayout title={i18n(I18nKey.archive)} hideSidebars>
@@ -39,6 +28,6 @@ const postsWithCovers = posts.map((post) => {
     <ArchivePanel
         sortedPosts={postsWithCovers}
         tags={tags}
-        client:only="svelte"
+        client:load
     />
 </MainGridLayout>

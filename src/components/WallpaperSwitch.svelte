@@ -5,7 +5,7 @@
     } from "@constants/constants";
     import I18nKey from "@i18n/i18nKey";
     import { i18n } from "@i18n/translation";
-    import Icon from "@iconify/svelte";
+    import Icon from "@utils/ui-icon";
     import {
         getStoredWallpaperMode,
         setWallpaperMode,
@@ -15,7 +15,7 @@
     import { onMount } from "svelte";
 
     const wallpaperOptions: { mode: WALLPAPER_MODE; icon: string; label: I18nKey }[] = [
-        { mode: WALLPAPER_BANNER, icon: "material-symbols:panorama-horizontal-outline-rounded", label: I18nKey.wallpaperBanner },
+        { mode: WALLPAPER_BANNER, icon: "material-symbols:panorama-horizontal-outline", label: I18nKey.wallpaperBanner },
         { mode: WALLPAPER_FULLSCREEN, icon: "material-symbols:wallpaper", label: I18nKey.wallpaperFullscreen },
     ];
 

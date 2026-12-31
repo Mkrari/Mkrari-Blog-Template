@@ -9,8 +9,7 @@ import SideBar from "@components/widget/SideBar.astro";
 import type { MarkdownHeading } from "astro";
 import { Icon } from "astro-icon/components";
 import FullscreenWallpaper from "../components/misc/FullscreenWallpaper.astro";
-import IconifyLoader from "../components/misc/IconifyLoader.astro";
-import ImageWrapper from "../components/misc/ImageWrapper.astro";
+import WallpaperPicture from "../components/misc/WallpaperPicture.astro";
 import TypewriterText from "../components/TypewriterText.astro";
 import TOC from "../components/widget/TOC.astro";
 import {
@@ -85,8 +84,7 @@ const getBannerImages = async () => {
 	if (
 		typeof bannerSrc === "object" &&
 		bannerSrc !== null &&
-		!Array.isArray(bannerSrc) &&
-		("desktop" in bannerSrc || "mobile" in bannerSrc)
+		!Array.isArray(bannerSrc)
 	) {
 		const srcObj = bannerSrc as {
 			desktop?: string | string[];
@@ -105,6 +103,9 @@ const getBannerImages = async () => {
 };
 
 const bannerImages = await getBannerImages();
+const bannerCount = Math.max(...[bannerImages.desktop, bannerImages.mobile].map(
+	(images) => Array.isArray(images) ? images.length : 1,
+));
 
 const {
 	title,
@@ -266,58 +267,25 @@ const transparentClass = shouldEnableTransparency
 
 <Layout title={title} banner={banner} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug}>
 
-<script type="module" is:inline define:vars={{navbarTransparentMode: siteConfig.banner?.navbar?.transparentMode || "semi", defaultWallpaperMode: siteConfig.wallpaperMode.defaultMode, defaultPostListLayout: siteConfig.postListLayout?.defaultMode || "list", BANNER_HEIGHT: BANNER_HEIGHT, pageScaling: siteConfig.pageScaling, isHomePage}}>
+<!-- Apply the stored mode before parsing the banner and the page shell. -->
+<script is:inline define:vars={{ defaultWallpaperMode: siteConfig.wallpaperMode.defaultMode, isHomePage }}>
+	const intro = isHomePage && sessionStorage.getItem("mizuki-home-intro-seen") !== "1";
+	let mode = localStorage.getItem("wallpaperMode") || defaultWallpaperMode;
+	if (mode === "none") {
+		mode = "fullscreen";
+		localStorage.setItem("wallpaperMode", mode);
+	}
+	const banner = intro || mode === "banner";
+	document.body.classList.toggle("home-banner-intro", intro);
+	document.body.classList.toggle("enable-banner", banner);
+	document.body.classList.toggle("wallpaper-transparent", !banner);
+	document.body.classList.toggle("no-banner-mode", !banner);
+	document.documentElement.classList.toggle("home-intro-scroll-lock", intro);
+</script>
 
-	// 立即执行，在页面渲染前应用壁纸模式和布局模式，避免闪烁
+<script type="module" is:inline define:vars={{navbarTransparentMode: siteConfig.banner?.navbar?.transparentMode || "semi", defaultWallpaperMode: siteConfig.wallpaperMode.defaultMode, defaultPostListLayout: siteConfig.postListLayout?.defaultMode || "list", BANNER_HEIGHT, pageScaling: siteConfig.pageScaling}}>
 	(function() {
-		let storedWallpaperMode = localStorage.getItem('wallpaperMode');
-		if (storedWallpaperMode === 'none') {
-			storedWallpaperMode = 'fullscreen';
-			localStorage.setItem('wallpaperMode', storedWallpaperMode);
-		}
-		const body = document.body;
-		const shouldShowHomeIntro =
-			isHomePage &&
-			sessionStorage.getItem('mizuki-home-intro-seen') !== '1';
-		if (shouldShowHomeIntro) {
-			body.classList.add('home-banner-intro');
-		}
-		const wallpaperMode = shouldShowHomeIntro
-			? 'banner'
-			: (storedWallpaperMode || defaultWallpaperMode);
-		
-		// 定义 banner 高度常量（与 constants.ts 保持一致）
-		// const BANNER_HEIGHT = 35;
-		// const BANNER_HEIGHT_EXTEND = 30;
-		// const BANNER_HEIGHT_HOME = BANNER_HEIGHT + BANNER_HEIGHT_EXTEND;
-		// const MAIN_PANEL_OVERLAPS_BANNER_HEIGHT = 3.5;
-		
-		// 立即应用 body 类，确保首次渲染就是正确的状态
-		switch(wallpaperMode) {
-			case 'banner':
-				body.classList.add('enable-banner');
-				body.classList.remove('wallpaper-transparent', 'no-banner-mode');
-				break;
-			case 'fullscreen':
-				body.classList.remove('enable-banner');
-				body.classList.add('wallpaper-transparent', 'no-banner-mode');
-				break;
-		}
-		
-		// 立即调整主内容区域位置和布局模式（避免闪烁和位置错误）
-		// 使用 requestAnimationFrame 确保 DOM 准备好
 		requestAnimationFrame(function() {
-			const mainContent = document.querySelector('.absolute.w-full.z-30.pointer-events-none');
-			if (mainContent) {
-				if (wallpaperMode === 'banner') {
-					// 让主内容区域从banner顶部开始，这样波浪线会自然覆盖内容上部
-					mainContent.style.top = `${BANNER_HEIGHT}vh`;
-				} else {
-					// fullscreen 或 none 模式
-					mainContent.style.top = '5.5rem';
-				}
-			}
-			
 			// 立即应用布局模式，避免闪烁
 			const mainGrid = document.getElementById('main-grid');
 			if (mainGrid) {
@@ -354,8 +322,6 @@ const transparentClass = shouldEnableTransparency
 		});
 	})();
 	
-	// 根据壁纸模式动态设置 banner 和全屏壁纸的显示
-	// const wallpaperMode = localStorage.getItem('wallpaperMode') || defaultWallpaperMode;
 
 	function syncArticleTocVisibility() {
 		const mainGrid = document.getElementById('main-grid');
@@ -747,9 +713,6 @@ const transparentClass = shouldEnableTransparency
 <!-- 全屏壁纸 - 始终渲染，通过 JS 控制显示隐藏 -->
 <FullscreenWallpaper config={fullscreenWallpaperConfig} />
 
-<!-- 全局图标加载器 -->
-<IconifyLoader />
-
 <!-- Navbar -->
 <slot slot="head" name="head"></slot>
 <div id="top-row" class="z-50 pointer-events-none relative transition-all duration-700 max-w-[var(--page-width)] px-0 md:px-4 mx-auto" class:list={[""]}>
@@ -761,106 +724,22 @@ const transparentClass = shouldEnableTransparency
 <!-- Banner - 始终渲染，通过 JS 控制显示隐藏 -->
 <div id="banner-wrapper" class={`absolute z-10 w-full transition duration-700 overflow-hidden ${mobileNonHomeBannerClass}`} style={`top: -${BANNER_HEIGHT_EXTEND}vh`}>
 
-    {siteConfig.banner.carousel?.enable && ((bannerImages.desktop && Array.isArray(bannerImages.desktop) && bannerImages.desktop.length > 1) || (bannerImages.mobile && Array.isArray(bannerImages.mobile) && bannerImages.mobile.length > 1)) ? (
+    {siteConfig.banner.carousel?.enable && bannerCount > 1 ? (
         <div id="banner-carousel" class="relative h-full w-full">
             <ul class="carousel-list h-full w-full">
-                {Math.max(
-                    Array.isArray(bannerImages.desktop) ? bannerImages.desktop.length : 0,
-                    Array.isArray(bannerImages.mobile) ? bannerImages.mobile.length : 0
-                ) && Array.from({ length: Math.max(
-                    Array.isArray(bannerImages.desktop) ? bannerImages.desktop.length : 0,
-                    Array.isArray(bannerImages.mobile) ? bannerImages.mobile.length : 0
-                ) }).map((_, index) => {
-                    // 确保至少有一个平台有对应索引的图片
-                    const hasDesktopImage = Array.isArray(bannerImages.desktop) && bannerImages.desktop[index];
-                    const hasMobileImage = Array.isArray(bannerImages.mobile) && bannerImages.mobile[index];
-                    
-                    // 如果两个平台都没有对应索引的图片，跳过这个轮播项
-                    if (!hasDesktopImage && !hasMobileImage) {
-                        return null;
-                    }
-                    
-                    return (
-                        <li class={`carousel-item absolute inset-0 transition-all duration-500 ${index === 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-110'}`}>
-                            {hasMobileImage && (
-                                <ImageWrapper 
-                                    alt={`Mobile banner image ${index + 1}`} 
-                                    class:list={["block md:hidden object-cover h-full w-full transition-transform duration-500 ease-out"]}
-                                    src={Array.isArray(bannerImages.mobile) ? bannerImages.mobile[index] : (typeof bannerImages.mobile === 'string' ? bannerImages.mobile : '')} 
-                                    position={siteConfig.banner.position}
-                                    loading={index === 0 ? "eager" : "lazy"}
-                                />
-                            )}
-                            {hasDesktopImage && (
-                                <ImageWrapper 
-                                    alt={`Desktop banner image ${index + 1}`} 
-                                    class:list={["hidden md:block object-cover h-full w-full transition-transform duration-500 ease-out"]}
-                                    src={Array.isArray(bannerImages.desktop) ? bannerImages.desktop[index] : (typeof bannerImages.desktop === 'string' ? bannerImages.desktop : '')} 
-                                    position={siteConfig.banner.position}
-                                    loading={index === 0 ? "eager" : "lazy"}
-                                />
-                            )}
-                        </li>
-                    );
-                }).filter(Boolean)}
+                {Array.from({ length: bannerCount }, (_, index) => (
+                    <li class={`carousel-item absolute inset-0 transition-all duration-500 ${index === 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-110'}`}>
+                        <WallpaperPicture {...bannerImages} banner position={siteConfig.banner.position} slide={index} />
+                    </li>
+                ))}
             </ul>
         </div>
     ) : (
         <div id="banner-single-container" class="relative h-full w-full">
-            <script is:inline define:vars={{ desktopImages: bannerImages.desktop, mobileImages: bannerImages.mobile, position: siteConfig.banner.position }}>
-                (function() {
-                    const getRandomImage = (images, storageKey) => {
-                        if (Array.isArray(images)) {
-                            if (images.length === 0) return null;
-                            if (images.length === 1) return images[0];
-                            
-                            const lastIndex = sessionStorage.getItem(storageKey);
-                            let newIndex;
-                            
-                            do {
-                                newIndex = Math.floor(Math.random() * images.length);
-                            } while (newIndex === parseInt(lastIndex || '-1'));
-                            
-                            sessionStorage.setItem(storageKey, newIndex.toString());
-                            return images[newIndex];
-                        }
-                        return images || null;
-                    };
-                    
-                    const desktopSrc = getRandomImage(desktopImages, 'banner_desktop_index');
-                    const mobileSrc = getRandomImage(mobileImages, 'banner_mobile_index');
-                    
-                    const container = document.getElementById('banner-single-container');
-                    
-                    if (mobileSrc) {
-                        const mobileImg = document.createElement('img');
-                        mobileImg.alt = 'Mobile banner image of the blog';
-                        mobileImg.className = 'block md:hidden object-cover h-full w-full transition duration-700 opacity-100';
-                        mobileImg.src = mobileSrc;
-                        mobileImg.loading = 'eager';
-                        mobileImg.decoding = 'async';
-                        mobileImg.fetchPriority = 'high';
-                        mobileImg.dataset.position = position;
-                        container.appendChild(mobileImg);
-                    }
-                    
-                    if (desktopSrc) {
-                        const desktopImg = document.createElement('img');
-                        desktopImg.id = 'banner';
-                        desktopImg.alt = 'Desktop banner image of the blog';
-                        desktopImg.className = 'hidden md:block object-cover h-full w-full transition duration-700 opacity-100';
-                        desktopImg.src = desktopSrc;
-                        desktopImg.loading = 'eager';
-                        desktopImg.decoding = 'async';
-                        desktopImg.fetchPriority = 'high';
-                        desktopImg.dataset.position = position;
-                        container.appendChild(desktopImg);
-                    }
-                })();
-            </script>
+            <WallpaperPicture {...bannerImages} banner position={siteConfig.banner.position} />
         </div>
     )}
-    
+
     <!-- Home page text overlay -->
     {siteConfig.banner.homeText?.enable && (
         <div class={`banner-text-overlay absolute inset-0 z-20 flex items-center justify-center ${!showHomeText ? 'hidden' : ''}`}>
@@ -971,6 +850,7 @@ const transparentClass = shouldEnableTransparency
     <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto">
         <div id="main-grid" class={`transition duration-700 w-full left-0 right-0 grid ${gridCols} grid-rows-none md:grid-rows-[auto] mx-auto gap-4 px-2 md:px-4 ${!mobileShowSidebar || !hasMobileDrawerComponents ? 'mobile-no-sidebar' : ''} ${hasRightSidebarComponents ? 'mobile-both-sidebar' : ''}`}
                data-layout-mode={defaultPostListLayout}
+               data-left-sidebar={desktopShowLeftSidebar ? "true" : "false"}
                data-page-kind={isArticleLayout ? "article" : "standard"}
           >
             <!-- Banner image credit -->
@@ -1053,7 +933,9 @@ const transparentClass = shouldEnableTransparency
 <style>
 /* Banner text styles */
 .banner-title {
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
+    text-shadow: 0 3px 18px rgb(4 11 29 / 45%), 0 1px 3px rgb(0 0 0 / 60%);
+    letter-spacing: -.025em;
+    text-wrap: balance;
     animation: fadeInUp 1s ease-out;
     font-weight: bold;
     max-width: 100%;
@@ -1061,7 +943,7 @@ const transparentClass = shouldEnableTransparency
 }
 
 .banner-subtitle {
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.6);
+    text-shadow: 0 1px 4px rgb(0 0 0 / 72%);
     animation: fadeInUp 1s ease-out 0.3s both;
     min-height: 1.5em; /* 确保副标题容器有最小高度 */
     line-height: 1.2; /* 确保一致的行高 */
@@ -1147,6 +1029,11 @@ const transparentClass = shouldEnableTransparency
         transform 1050ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:global(body.home-banner-intro #banner) {
+    /* The parallax offset belongs to the compact header, never the full-screen intro. */
+    transform: none !important;
+}
+
 :global(body.home-banner-intro #banner-single-container),
 :global(body.home-banner-intro #banner-carousel),
 :global(body.home-banner-intro #banner-carousel .carousel-list),
@@ -1168,6 +1055,7 @@ const transparentClass = shouldEnableTransparency
     pointer-events: none;
     background:
         linear-gradient(180deg, rgba(12, 16, 27, 0.1), transparent 48%, rgba(12, 16, 27, 0.42)),
+        radial-gradient(ellipse at center, rgba(15, 19, 39, 0.27), transparent 55%),
         radial-gradient(circle at center, transparent 30%, rgba(12, 16, 27, 0.18));
 }
 
@@ -1227,7 +1115,7 @@ const transparentClass = shouldEnableTransparency
 }
 
 /* 当没有 banner 时，主内容区域移到顶部 */
-body.no-banner-mode .absolute.w-full.z-30 {
+:global(body.no-banner-mode) .absolute.w-full.z-30 {
     top: 5.5rem !important;
 }
 
@@ -1752,60 +1640,60 @@ body.wallpaper-transparent #toc-inner-wrapper {
     display: none !important;
 }
 
-/* Grid 模式下调整主网格布局 */
-#main-grid[data-layout-mode="grid"] {
-    /* 在桌面端只显示左侧边栏和主内容 */
-}
-
 /* Article pages use a stable left author/TOC rail. */
 @media (min-width: 1280px) {
-    #main-grid[data-page-kind="article"] {
+    :global(html:not(.reading-focus)) #main-grid[data-page-kind="article"] {
         grid-template-columns: 17.5rem minmax(0, 1fr) !important;
     }
 
-    #main-grid[data-page-kind="article"] #swup-container {
+    :global(html:not(.reading-focus)) #main-grid[data-page-kind="article"] #swup-container {
         grid-column: 2 / 3 !important;
     }
 
-    #main-grid[data-page-kind="article"] .article-sidebar-container {
+    :global(html:not(.reading-focus)) #main-grid[data-page-kind="article"] .article-sidebar-container {
         display: block !important;
         grid-column: 1 / 2 !important;
         grid-row: 1 / 2 !important;
     }
 }
 
-/* 平板设备Grid模式：使用单列布局，和手机端保持一致 */
+/* Focus mode intentionally removes both side columns. */
+:global(html.reading-focus) #main-grid[data-page-kind="article"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+:global(html.reading-focus) #main-grid[data-page-kind="article"] #swup-container {
+    grid-column: 1 / -1 !important;
+    max-width: 60rem;
+    width: 100%;
+    margin-inline: auto;
+}
+:global(html.reading-focus) #main-grid .article-sidebar-container {
+    display: none !important;
+}
+
+/* A saved grid preference must not create a blank sidebar on full-width pages. */
 @media (min-width: 768px) and (max-width: 1279px) {
-    #main-grid[data-layout-mode="grid"] {
-        grid-template-columns: 1fr !important;
-        grid-template-rows: auto 1fr auto !important;
+    #main-grid[data-layout-mode="grid"][data-page-kind="standard"] {
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: auto 1fr auto;
     }
-    
-    #main-grid[data-layout-mode="grid"] #swup-container {
+    #main-grid[data-layout-mode="grid"][data-page-kind="standard"] #swup-container {
         grid-column: 1 / 2;
         grid-row: 1 / 2;
     }
 }
-
-/* 桌面设备Grid模式：使用双列布局 */
 @media (min-width: 1280px) {
-    #main-grid[data-layout-mode="grid"] {
-        grid-template-columns: 17.5rem 1fr !important;
+    #main-grid[data-layout-mode="grid"][data-left-sidebar="true"][data-page-kind="standard"] {
+        grid-template-columns: 17.5rem minmax(0, 1fr) !important;
     }
-    
-    #main-grid[data-layout-mode="grid"] #swup-container {
+    #main-grid[data-layout-mode="grid"][data-left-sidebar="true"][data-page-kind="standard"] #swup-container {
         grid-column: 2 / 3;
     }
-}
-
-/* 确保大屏桌面设备Grid模式配置 */
-@media (min-width: 1280px) {
-    #main-grid[data-layout-mode="grid"] {
-        grid-template-columns: 17.5rem 1fr !important;
+    #main-grid[data-layout-mode="grid"][data-left-sidebar="false"] {
+        grid-template-columns: minmax(0, 1fr) !important;
     }
-    
-    #main-grid[data-layout-mode="grid"] #swup-container {
-        grid-column: 2 / 3;
+    #main-grid[data-layout-mode="grid"][data-left-sidebar="false"] #swup-container {
+        grid-column: 1 / -1;
     }
 }
 
@@ -2165,6 +2053,22 @@ body.wallpaper-transparent #toc-inner-wrapper {
         opacity: 1 !important;
         transform: none !important;
         visibility: visible !important;
+    }
+}
+
+@media (max-width: 480px) {
+    :global(body.home-banner-intro) .banner-text-overlay {
+        padding-inline: .75rem !important;
+    }
+    :global(body.home-banner-intro) .banner-text-overlay > div { width: 100%; }
+    :global(body.home-banner-intro) .banner-title {
+        font-size: clamp(2.2rem, 10.4vw, 3rem) !important;
+        line-height: 1.2 !important;
+        margin-bottom: .65rem !important;
+    }
+    :global(body.home-banner-intro) .banner-subtitle {
+        font-size: clamp(.95rem, 3.8vw, 1.1rem) !important;
+        text-wrap: balance;
     }
 }
 </style>

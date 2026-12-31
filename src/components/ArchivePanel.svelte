@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import Icon from "@iconify/svelte";
+	import Icon from "@utils/ui-icon";
 
 	export let tags: string[] = [];
 	export let sortedPosts: Post[] = [];
@@ -9,6 +9,8 @@
 		id: string;
 		url?: string;
 		cover?: string;
+		coverSet?: string;
+		frame?: string;
 		data: {
 			title: string;
 			tags: string[];
@@ -40,20 +42,16 @@
 		return value instanceof Date ? value : new Date(value);
 	}
 
-	function formatDate(date: Date | string) {
-		return new Intl.DateTimeFormat("zh-CN", {
-			month: "2-digit",
-			day: "2-digit",
-		}).format(toDate(date));
-	}
+	const fullDate = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+	const formatFullDate = (date: Date | string) => fullDate.format(toDate(date));
 
-	function formatFullDate(date: Date | string) {
-		return new Intl.DateTimeFormat("zh-CN", {
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-		}).format(toDate(date));
-	}
+	const entries = [...sortedPosts]
+		.sort((a, b) => toDate(b.data.published).getTime() - toDate(a.data.published).getTime())
+		.map((post) => ({
+			post,
+			text: [post.data.title, post.data.description, post.data.alias, ...post.data.tags]
+				.filter(Boolean).join(" ").toLocaleLowerCase(),
+		}));
 
 	function toggleTag(tag: string) {
 		selectedTags = selectedTags.includes(tag)
@@ -80,14 +78,16 @@
 		selectedTags.forEach((tag) => params.append("tag", tag));
 		if (query.trim()) params.set("q", query.trim());
 		const nextUrl = `${window.location.pathname}${params.size ? `?${params}` : ""}`;
-		window.history.replaceState({}, "", nextUrl);
+		window.history.replaceState(window.history.state, "", nextUrl);
 	}
 
 	function groupPosts(posts: Post[]): Group[] {
 		const grouped = new Map<number, Post[]>();
 		for (const post of posts) {
 			const year = toDate(post.data.published).getFullYear();
-			grouped.set(year, [...(grouped.get(year) ?? []), post]);
+			const group = grouped.get(year);
+			if (group) group.push(post);
+			else grouped.set(year, [post]);
 		}
 		return [...grouped]
 			.sort(([a], [b]) => b - a)
@@ -96,28 +96,12 @@
 
 	$: {
 		const normalizedQuery = query.trim().toLocaleLowerCase();
-		filteredPosts = sortedPosts
-			.filter((post) => {
-				const matchesTags =
-					selectedTags.length === 0 ||
-					selectedTags.some((tag) => post.data.tags?.includes(tag));
-				const searchable = [
-					post.data.title,
-					post.data.description,
-					post.data.alias,
-					...(post.data.tags ?? []),
-				]
-					.filter(Boolean)
-					.join(" ")
-					.toLocaleLowerCase();
-				return matchesTags && (!normalizedQuery || searchable.includes(normalizedQuery));
-			})
-			.slice()
-			.sort(
-				(a, b) =>
-					toDate(b.data.published).getTime() -
-					toDate(a.data.published).getTime(),
-			);
+		filteredPosts = entries
+			.filter(({ post, text }) =>
+				(!selectedTags.length || selectedTags.some((tag) => post.data.tags.includes(tag))) &&
+				(!normalizedQuery || text.includes(normalizedQuery)),
+			)
+			.map(({ post }) => post);
 		groups = groupPosts(filteredPosts);
 	}
 
@@ -153,6 +137,8 @@
 				type="search"
 				placeholder="搜索标题、摘要或标签…"
 				aria-label="搜索归档文章"
+				data-page-search
+				aria-keyshortcuts="Control+k Meta+k"
 			/>
 			{#if query}
 				<button type="button" on:click={clearQuery} aria-label="清空搜索">
@@ -164,6 +150,7 @@
 		<div class="archive-filter-row">
 			<button
 				type="button"
+				aria-pressed={selectedTags.length === 0}
 				class:active={selectedTags.length === 0}
 				on:click={() => {
 					selectedTags = [];
@@ -176,6 +163,7 @@
 			{#each tagCounts as tag}
 				<button
 					type="button"
+					aria-pressed={selectedTags.includes(tag.name)}
 					class:active={selectedTags.includes(tag.name)}
 					on:click={() => toggleTag(tag.name)}
 				>
@@ -185,7 +173,7 @@
 			{/each}
 		</div>
 
-		<div class="archive-result-line">
+		<div class="archive-result-line" aria-live="polite">
 			<span>
 				<Icon icon="material-symbols:filter-list-rounded" />
 				找到 <strong>{filteredPosts.length}</strong> 篇文章
@@ -206,7 +194,7 @@
 					</div>
 
 					<div class="year-posts">
-						{#each group.posts as post, index}
+						{#each group.posts as post, index (post.id)}
 							<article class:timeline-left={index % 2 === 0} class="timeline-entry">
 								<div class="timeline-dot" aria-hidden="true">
 									<span></span>
@@ -217,32 +205,41 @@
 									aria-label={post.data.title}
 								>
 									{#if post.cover}
-										<div class="timeline-cover">
-											<img src={post.cover} alt="" loading="lazy" />
-											<span>{formatDate(post.data.published)}</span>
+										<div class="timeline-cover cover-frame" style={post.frame}>
+											<img
+												src={post.cover}
+												srcset={post.coverSet}
+												sizes={post.coverSet ? "(max-width: 767px) 90vw, (max-width: 1152px) 46vw, 524px" : undefined}
+												alt="" loading="lazy" decoding="async"
+											/>
 										</div>
 									{:else}
-										<div class="timeline-cover timeline-cover-fallback">
+										<div class="timeline-cover timeline-cover-fallback" aria-hidden="true">
 											<Icon icon="material-symbols:auto-stories-outline-rounded" />
-											<span>{formatDate(post.data.published)}</span>
 										</div>
 									{/if}
 									<div class="timeline-content">
-										<div class="timeline-date">
-											<Icon icon="material-symbols:schedule-rounded" />
-											{formatFullDate(post.data.published)}
-										</div>
 										<h2>{post.data.title}</h2>
 										{#if post.data.description}
 											<p>{post.data.description}</p>
 										{/if}
 										<div class="timeline-footer">
-											<div class="timeline-tags">
-												{#each post.data.tags?.slice(0, 3) ?? [] as tag}
-													<span>#{tag}</span>
-												{/each}
+											<div class="timeline-meta">
+												<time class="timeline-date" datetime={toDate(post.data.published).toISOString()}>
+													<Icon icon="material-symbols:schedule-rounded" />
+													<span>{formatFullDate(post.data.published)}</span>
+												</time>
+												{#if post.data.tags?.length}
+													<div class="timeline-tags">
+														{#each post.data.tags.slice(0, 3) as tag}
+															<span>#{tag}</span>
+														{/each}
+													</div>
+												{/if}
 											</div>
-											<Icon class="timeline-arrow" icon="material-symbols:arrow-forward-rounded" />
+											<span class="timeline-arrow" aria-hidden="true">
+												<Icon icon="material-symbols:arrow-forward-rounded" />
+											</span>
 										</div>
 									</div>
 								</a>
@@ -266,603 +263,346 @@
 	{/if}
 </div>
 
-<svelte:window
-	on:keydown={(event) => {
-		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-			event.preventDefault();
-			searchInput?.focus();
-		}
-	}}
-/>
 
 <style>
 	.archive-page {
-		--glass: color-mix(in oklch, var(--card-bg) 86%, transparent);
-		--line: color-mix(in oklch, var(--primary) 48%, transparent);
+		--glass: color-mix(in oklch, var(--card-bg) 91%, transparent);
+		--surface: color-mix(in oklch, var(--card-bg) 62%, transparent);
+		--border: color-mix(in oklch, var(--primary) 15%, transparent);
+		--line: color-mix(in oklch, var(--primary) 40%, transparent);
+		--muted: color-mix(in oklch, var(--deep-text) 76%, transparent);
+		--shadow: 0 12px 32px color-mix(in oklch, var(--primary) 8%, rgba(20, 16, 40, 0.06));
+		--archive-accent: color-mix(in oklch, var(--primary) 65%, var(--deep-text));
+		--radius: calc(var(--radius-large) + 0.15rem);
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		gap: 0.75rem;
+		width: 100%;
 		max-width: 1120px;
 		margin: 0 auto;
-		padding-bottom: 3rem;
+		padding-bottom: 2.5rem;
+		overflow-x: clip;
 	}
-
+	:global(.dark) .archive-page {
+		--glass: color-mix(in oklch, var(--card-bg) 94%, transparent);
+		--border: var(--surface-border);
+		--muted: color-mix(in oklch, var(--deep-text) 78%, transparent);
+		--shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+	}
+	.archive-hero,
+	.archive-toolbar,
+	.timeline-card,
+	.archive-empty {
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--glass);
+		box-shadow: var(--shadow);
+	}
+	.archive-hero, .archive-toolbar {
+		backdrop-filter: blur(12px);
+	}
 	.archive-hero {
 		position: relative;
-		padding: clamp(2rem, 5vw, 4rem) 1.5rem 2.25rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.2rem 1.25rem;
+		padding: 1.05rem 1.35rem;
 		overflow: hidden;
-		text-align: center;
-		border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
-		border-radius: calc(var(--radius-large) + 0.4rem);
-		background:
-			radial-gradient(circle at 50% 5%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 42%),
-			var(--glass);
-		box-shadow: 0 22px 55px rgba(54, 42, 96, 0.08);
-		backdrop-filter: blur(18px);
+		text-align: left;
+		background: radial-gradient(circle at 88% 0%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 48%), var(--glass);
 	}
-
-	.archive-kicker {
-		color: var(--primary);
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.2em;
-	}
-
-	.archive-hero h1 {
-		margin: 0.35rem 0 0;
-		color: var(--deep-text);
-		font-size: clamp(2.35rem, 5vw, 4.3rem);
-		font-weight: 900;
-		letter-spacing: -0.055em;
-		line-height: 1.05;
-	}
-
-	.archive-hero > p {
-		margin: 0.85rem 0 0;
-		color: color-mix(in oklch, var(--deep-text) 55%, transparent);
-	}
-
-	.archive-overview {
-		display: flex;
-		justify-content: center;
-		gap: 0.75rem;
-		margin-top: 1.4rem;
-	}
-
-	.archive-overview span {
-		padding: 0.5rem 0.85rem;
-		border: 1px solid color-mix(in oklch, var(--primary) 13%, transparent);
-		border-radius: 999px;
-		background: color-mix(in oklch, var(--card-bg) 65%, transparent);
-		color: color-mix(in oklch, var(--deep-text) 64%, transparent);
-		font-size: 0.76rem;
-	}
-
-	.archive-overview strong {
-		color: var(--primary);
-	}
-
 	.archive-orbit {
 		position: absolute;
-		top: -7rem;
-		left: 50%;
-		width: 22rem;
-		height: 22rem;
-		transform: translateX(-50%);
-		border: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
+		top: -5.5rem;
+		right: -3.5rem;
+		width: 14rem;
+		height: 14rem;
+		border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
 		border-radius: 50%;
 		pointer-events: none;
 	}
-
 	.archive-orbit span {
 		position: absolute;
-		right: 3rem;
-		bottom: 2.4rem;
-		width: 0.55rem;
-		height: 0.55rem;
+		bottom: 2.2rem;
+		left: 1.6rem;
+		width: 0.45rem;
+		height: 0.45rem;
 		border-radius: 50%;
 		background: var(--primary);
-		box-shadow: 0 0 18px var(--primary);
+		box-shadow: 0 0 14px var(--primary);
 	}
-
+	.archive-kicker { grid-column: 1; color: var(--primary); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.18em; }
+	.archive-hero h1 { grid-column: 1; margin: 0; color: var(--deep-text); font-size: clamp(1.45rem, 2.5vw, 1.95rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; }
+	.archive-hero > p { grid-column: 1; margin: 0.08rem 0 0; color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+	.archive-overview { z-index: 1; grid-column: 2; grid-row: 1 / 4; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.42rem; }
+	.archive-overview span {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.25rem;
+		padding: 0.34rem 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--muted);
+		font-size: 0.74rem;
+		white-space: nowrap;
+	}
+	.archive-overview strong { color: var(--primary); font-size: 0.86rem; font-weight: 800; }
 	.archive-toolbar {
 		position: relative;
 		z-index: 2;
-		padding: 1rem;
-		border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
-		border-radius: calc(var(--radius-large) + 0.2rem);
-		background: var(--glass);
-		box-shadow: 0 18px 45px rgba(54, 42, 96, 0.07);
-		backdrop-filter: blur(18px);
-	}
-
-	.archive-search {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 0.7rem;
-		height: 3.4rem;
-		padding: 0 0.9rem 0 1rem;
-		border: 1px solid color-mix(in oklch, var(--primary) 16%, transparent);
-		border-radius: 1rem;
-		background: color-mix(in oklch, var(--card-bg) 72%, transparent);
+		gap: 0.65rem 0.9rem;
+		padding: 0.75rem 0.95rem;
+	}
+	.archive-search {
+		grid-column: 1;
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 0.55rem;
+		height: 2.55rem;
+		padding: 0 0.5rem 0 0.8rem;
+		border: 1px solid var(--border);
+		border-radius: 0.8rem;
+		background: var(--surface);
 		transition: border-color 160ms ease, box-shadow 160ms ease;
 	}
-
-	.archive-search:focus-within {
-		border-color: color-mix(in oklch, var(--primary) 60%, transparent);
-		box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 10%, transparent);
-	}
-
-	.archive-search > svg {
-		flex: none;
-		color: var(--primary);
-		font-size: 1.45rem;
-	}
-
-	.archive-search input {
-		min-width: 0;
-		flex: 1;
-		appearance: textfield;
-		border: 0;
-		outline: 0;
-		background: transparent;
-		color: var(--deep-text);
-		font-size: 0.92rem;
-	}
-
-	.archive-search input::-webkit-search-cancel-button {
-		display: none;
-		-webkit-appearance: none;
-	}
-
-	.archive-search input::placeholder {
-		color: color-mix(in oklch, var(--deep-text) 38%, transparent);
-	}
-
-	.archive-search button {
-		display: grid;
-		width: 1.8rem;
-		height: 1.8rem;
-		place-items: center;
-		border-radius: 0.55rem;
-		color: color-mix(in oklch, var(--deep-text) 48%, transparent);
-	}
-
-	.archive-filter-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		padding-top: 0.85rem;
-	}
-
+	.archive-search:focus-within { border-color: color-mix(in oklch, var(--primary) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent); }
+	.archive-search > :global(svg) { flex: none; color: var(--archive-accent); font-size: 1.2rem; }
+	.archive-search input { min-width: 0; flex: 1; appearance: textfield; border: 0; outline: 0; background: transparent; color: var(--deep-text); font-size: 0.88rem; }
+	.archive-search input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+	.archive-search input::placeholder { color: color-mix(in oklch, var(--deep-text) 40%, transparent); }
+	.archive-search button { display: grid; width: 1.7rem; height: 1.7rem; place-items: center; border-radius: 0.5rem; color: var(--muted); cursor: pointer; }
+	.archive-search button:hover { color: var(--primary); background: color-mix(in oklch, var(--primary) 10%, transparent); }
+	.archive-filter-row { grid-column: 1 / -1; grid-row: 2; display: flex; min-width: 0; flex-wrap: wrap; gap: 0.38rem; }
 	.archive-filter-row button {
-		display: flex;
+		display: inline-flex;
+		max-width: 100%;
 		align-items: center;
 		gap: 0.35rem;
-		padding: 0.48rem 0.72rem;
-		border: 1px solid color-mix(in oklch, var(--deep-text) 8%, transparent);
-		border-radius: 0.7rem;
-		background: color-mix(in oklch, var(--card-bg) 58%, transparent);
-		color: color-mix(in oklch, var(--deep-text) 64%, transparent);
-		font-size: 0.76rem;
+		padding: 0.3rem 0.62rem;
+		border: 1px solid color-mix(in oklch, var(--deep-text) 10%, transparent);
+		border-radius: 0.62rem;
+		background: var(--surface);
+		color: color-mix(in oklch, var(--deep-text) 72%, transparent);
+		font-size: 0.74rem;
 		font-weight: 700;
-		transition: transform 150ms ease, color 150ms ease, background 150ms ease;
+		white-space: nowrap;
+		cursor: pointer;
+		transition: transform 150ms ease, color 150ms ease, border-color 150ms ease, background 150ms ease;
 	}
-
-	.archive-filter-row button:hover {
-		transform: translateY(-2px);
-		color: var(--primary);
-	}
-
+	.archive-filter-row button:hover { transform: translateY(-1px); border-color: color-mix(in oklch, var(--primary) 35%, transparent); color: var(--primary); }
 	.archive-filter-row button.active {
-		border-color: var(--primary);
-		background: var(--primary);
-		color: white;
-		box-shadow: 0 7px 18px color-mix(in oklch, var(--primary) 28%, transparent);
-	}
-
-	.archive-filter-row button span {
-		opacity: 0.65;
-		font-size: 0.66rem;
-	}
-
-	.archive-result-line {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: 0.85rem;
-		padding: 0.75rem 0.2rem 0;
-		border-top: 1px dashed color-mix(in oklch, var(--deep-text) 12%, transparent);
-		color: color-mix(in oklch, var(--deep-text) 50%, transparent);
-		font-size: 0.75rem;
-	}
-
-	.archive-result-line span {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-
-	.archive-result-line svg {
+		border-color: color-mix(in oklch, var(--primary) 62%, transparent);
+		background: color-mix(in oklch, var(--primary) 14%, var(--card-bg));
 		color: var(--primary);
-		font-size: 1.05rem;
+		box-shadow: 0 3px 12px color-mix(in oklch, var(--primary) 16%, transparent);
 	}
-
-	.archive-result-line strong,
-	.archive-result-line button {
-		color: var(--primary);
-		font-weight: 800;
-	}
-
-	.archive-timeline {
-		position: relative;
-		padding-top: 1.5rem;
-	}
-
-	.timeline-year {
-		position: relative;
-		padding-bottom: 2.5rem;
-	}
-
+	.archive-filter-row button span { padding: 0.04rem 0.36rem; border-radius: 999px; background: color-mix(in oklch, var(--deep-text) 7%, transparent); font-size: 0.65rem; opacity: 0.85; }
+	.archive-filter-row button.active span { background: var(--primary); color: #fff; opacity: 1; }
+	.archive-result-line { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 0.6rem; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+	.archive-result-line span { display: inline-flex; align-items: center; gap: 0.3rem; }
+	.archive-result-line :global(svg) { color: var(--archive-accent); font-size: 1rem; }
+	.archive-result-line strong, .archive-result-line button { color: var(--primary); font-weight: 800; }
+	.archive-result-line button { padding: 0.22rem 0.52rem; border-radius: 0.45rem; background: color-mix(in oklch, var(--primary) 10%, transparent); cursor: pointer; }
+	.archive-filter-row button:focus-visible, .archive-result-line button:focus-visible, .archive-empty button:focus-visible, .timeline-card:focus-visible { outline: 2px solid color-mix(in oklch, var(--primary) 60%, transparent); outline-offset: 2px; }
+	.archive-timeline { position: relative; padding-top: 0.3rem; }
+	.timeline-year { position: relative; padding-bottom: 1.45rem; }
 	.year-marker {
 		position: relative;
 		z-index: 2;
 		display: flex;
 		width: max-content;
-		flex-direction: column;
-		align-items: center;
-		margin: 0 auto 1.25rem;
-		padding: 0.55rem 1.1rem;
+		align-items: baseline;
+		gap: 0.48rem;
+		margin: 0 auto 0.85rem;
+		padding: 0.32rem 0.9rem;
 		border: 1px solid color-mix(in oklch, var(--primary) 24%, transparent);
 		border-radius: 999px;
 		background: var(--card-bg);
-		box-shadow: 0 8px 24px rgba(54, 42, 96, 0.08);
+		box-shadow: var(--shadow);
 	}
-
-	.year-marker strong {
-		color: var(--deep-text);
-		font-size: 1.2rem;
-		line-height: 1.1;
-	}
-
-	.year-marker span {
-		margin-top: 0.1rem;
-		color: var(--primary);
-		font-size: 0.55rem;
-		font-weight: 800;
-		letter-spacing: 0.12em;
-	}
-
-	.year-posts {
-		position: relative;
-	}
-
-	.year-posts::before {
-		content: "";
-		position: absolute;
-		top: -1.25rem;
-		bottom: -3rem;
-		left: 50%;
-		width: 2px;
-		transform: translateX(-50%);
-		background: linear-gradient(var(--line), color-mix(in oklch, var(--primary) 18%, transparent));
-	}
-
-	.timeline-entry {
-		position: relative;
-		display: flex;
-		min-height: 16rem;
-		align-items: center;
-		justify-content: flex-end;
-		padding-left: calc(50% + 2.4rem);
-	}
-
-	.timeline-entry.timeline-left {
-		justify-content: flex-start;
-		padding-right: calc(50% + 2.4rem);
-		padding-left: 0;
-	}
-
+	.year-marker strong { color: var(--deep-text); font-size: 1.02rem; font-weight: 900; line-height: 1.1; }
+	.year-marker span { color: var(--primary); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em; }
+	.year-posts { position: relative; }
+	.year-posts::before { content: ""; position: absolute; top: -0.85rem; bottom: -1.65rem; left: 50%; width: 2px; transform: translateX(-50%); background: linear-gradient(var(--line), color-mix(in oklch, var(--primary) 12%, transparent)); }
+	.timeline-entry { position: relative; display: flex; align-items: center; justify-content: flex-end; padding: 0 0 0.9rem calc(50% + 1.8rem); }
+	.timeline-entry + .timeline-entry { margin-top: -2rem; }
+	.timeline-entry.timeline-left { justify-content: flex-start; padding: 0 calc(50% + 1.8rem) 0.9rem 0; }
 	.timeline-dot {
 		position: absolute;
 		z-index: 2;
-		top: 50%;
+		top: calc(50% - 0.45rem);
 		left: 50%;
 		display: grid;
-		width: 1.05rem;
-		height: 1.05rem;
+		width: 0.92rem;
+		height: 0.92rem;
 		place-items: center;
 		transform: translate(-50%, -50%);
-		border: 3px solid var(--card-bg);
+		border: 2.5px solid var(--card-bg);
 		border-radius: 50%;
 		background: var(--primary);
-		box-shadow:
-			0 0 0 2px color-mix(in oklch, var(--primary) 65%, transparent),
-			0 0 18px color-mix(in oklch, var(--primary) 38%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 55%, transparent), 0 0 12px color-mix(in oklch, var(--primary) 28%, transparent);
 	}
-
-	.timeline-dot span {
-		width: 0.2rem;
-		height: 0.2rem;
-		border-radius: 50%;
-		background: white;
-	}
-
-	.timeline-card {
-		width: 100%;
-		overflow: hidden;
-		border: 1px solid color-mix(in oklch, var(--primary) 14%, transparent);
-		border-radius: calc(var(--radius-large) + 0.2rem);
-		background: var(--glass);
-		box-shadow: 0 16px 42px rgba(54, 42, 96, 0.08);
-		backdrop-filter: blur(16px);
-		transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
-	}
-
-	.timeline-card:hover {
-		transform: translateY(-6px);
-		border-color: color-mix(in oklch, var(--primary) 48%, transparent);
-		box-shadow: 0 23px 55px rgba(54, 42, 96, 0.14);
-	}
-
+	.timeline-dot span { width: 0.18rem; height: 0.18rem; border-radius: 50%; background: var(--card-bg); }
+	.timeline-card { display: block; width: 100%; min-width: 0; overflow: hidden; text-decoration: none; transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease; }
+	.timeline-card:hover { transform: translateY(-3px); border-color: color-mix(in oklch, var(--primary) 42%, transparent); }
 	.timeline-cover {
-		position: relative;
-		height: 10.75rem;
-		overflow: hidden;
-		background:
-			linear-gradient(135deg, color-mix(in oklch, var(--primary) 22%, transparent), transparent),
-			color-mix(in oklch, var(--card-bg) 92%, var(--primary) 8%);
-	}
-
-	.timeline-cover::after {
-		content: "";
-		position: absolute;
-		inset: 50% 0 0;
-		background: linear-gradient(transparent, rgba(18, 12, 34, 0.45));
-		pointer-events: none;
-	}
-
-	.timeline-cover img {
 		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+		aspect-ratio: clamp(1.4, var(--cover-ratio, 1.77778), 2.25);
+		overflow: hidden;
 	}
-
-	.timeline-card:hover .timeline-cover img {
-		transform: scale(1.06);
-	}
-
-	.timeline-cover > span {
-		position: absolute;
-		z-index: 2;
-		right: 0.75rem;
-		bottom: 0.65rem;
-		padding: 0.25rem 0.48rem;
-		border: 1px solid rgba(255, 255, 255, 0.24);
-		border-radius: 0.45rem;
-		background: rgba(18, 12, 34, 0.35);
-		color: white;
-		font-size: 0.64rem;
-		font-weight: 800;
-		backdrop-filter: blur(8px);
-	}
-
+	.timeline-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
 	.timeline-cover-fallback {
 		display: grid;
 		place-items: center;
+		aspect-ratio: auto;
+		height: 5.25rem;
+		background: linear-gradient(135deg, var(--reading-soft-bg), transparent);
 	}
-
-	.timeline-cover-fallback > svg {
-		color: color-mix(in oklch, var(--primary) 55%, transparent);
-		font-size: 4rem;
-	}
-
+	.timeline-cover-fallback > :global(svg) { color: var(--archive-accent); font-size: 2.1rem; }
 	.timeline-content {
-		padding: 1rem 1.1rem 1.05rem;
-	}
-
-	.timeline-date {
 		display: flex;
-		align-items: center;
-		gap: 0.3rem;
-		color: var(--primary);
-		font-size: 0.66rem;
-		font-weight: 800;
-		letter-spacing: 0.04em;
+		flex-direction: column;
+		gap: 0.28rem;
+		min-width: 0;
+		padding: 0.68rem 0.9rem 0.72rem;
 	}
-
-	.timeline-date svg {
-		font-size: 0.9rem;
-	}
-
 	.timeline-content h2 {
 		display: -webkit-box;
-		margin: 0.45rem 0 0;
+		min-width: 0;
+		margin: 0;
 		overflow: hidden;
+		overflow-wrap: anywhere;
 		color: var(--deep-text);
-		font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+		font-size: clamp(1rem, 1.35vw, 1.14rem);
 		font-weight: 800;
-		letter-spacing: -0.025em;
-		line-height: 1.35;
+		letter-spacing: -0.02em;
+		line-height: 1.32;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		transition: color 180ms ease;
 	}
-
+	.timeline-card:hover .timeline-content h2 {
+		color: var(--archive-accent);
+	}
 	.timeline-content p {
 		display: -webkit-box;
-		margin: 0.55rem 0 0;
+		min-width: 0;
+		margin: 0;
 		overflow: hidden;
-		color: color-mix(in oklch, var(--deep-text) 52%, transparent);
-		font-size: 0.76rem;
-		line-height: 1.55;
+		overflow-wrap: anywhere;
+		color: var(--muted);
+		font-size: 0.81rem;
+		line-height: 1.45;
 		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
+		-webkit-line-clamp: 1;
+		line-clamp: 1;
 	}
-
 	.timeline-footer {
 		display: flex;
+		min-width: 0;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.6rem;
-		margin-top: 0.9rem;
+		gap: 0.45rem;
+		margin-top: 0.2rem;
 	}
-
+	.timeline-meta {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.5rem;
+	}
+	.timeline-date {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 0.24rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.01em;
+		white-space: nowrap;
+	}
+	.timeline-date :global(svg) {
+		color: var(--archive-accent);
+		font-size: 0.86rem;
+	}
 	.timeline-tags {
 		display: flex;
 		min-width: 0;
+		max-width: 100%;
 		flex-wrap: wrap;
-		gap: 0.35rem;
+		align-items: center;
+		gap: 0.25rem;
 	}
-
 	.timeline-tags span {
-		padding: 0.25rem 0.45rem;
-		border-radius: 0.4rem;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		padding: 0.12rem 0.42rem;
+		border-radius: 0.38rem;
 		background: color-mix(in oklch, var(--primary) 10%, transparent);
-		color: var(--primary);
-		font-size: 0.62rem;
+		color: var(--archive-accent);
+		font-size: 0.7rem;
 		font-weight: 700;
+		line-height: 1.35;
 	}
-
 	.timeline-arrow {
 		flex: none;
-		color: var(--primary);
-		font-size: 1.25rem;
+		color: var(--archive-accent);
+		font-size: 1.05rem;
 		transition: transform 180ms ease;
 	}
-
 	.timeline-card:hover .timeline-arrow {
-		transform: translateX(4px);
+		transform: translateX(3px);
 	}
-
-	.timeline-ending {
-		position: relative;
-		z-index: 2;
-		display: flex;
-		width: max-content;
-		align-items: center;
-		gap: 0.45rem;
-		margin: 0 auto;
-		padding: 0.65rem 0.9rem;
-		border: 1px solid color-mix(in oklch, var(--primary) 18%, transparent);
-		border-radius: 999px;
-		background: var(--card-bg);
-		color: color-mix(in oklch, var(--deep-text) 55%, transparent);
-		font-size: 0.72rem;
-		font-weight: 700;
-	}
-
-	.timeline-ending svg {
-		color: var(--primary);
-	}
-
-	.archive-empty {
-		padding: 4rem 1.5rem;
-		border: 1px dashed color-mix(in oklch, var(--primary) 28%, transparent);
-		border-radius: calc(var(--radius-large) + 0.2rem);
-		background: var(--glass);
-		text-align: center;
-	}
-
-	.archive-empty > svg {
-		color: var(--primary);
-		font-size: 3.5rem;
-	}
-
-	.archive-empty h2 {
-		margin: 0.6rem 0 0;
-		color: var(--deep-text);
-		font-size: 1.4rem;
-	}
-
-	.archive-empty p {
-		margin: 0.35rem 0 1rem;
-		color: color-mix(in oklch, var(--deep-text) 50%, transparent);
-		font-size: 0.85rem;
-	}
-
-	.archive-empty button {
-		padding: 0.65rem 1rem;
-		border-radius: 0.7rem;
-		background: var(--primary);
-		color: white;
-		font-size: 0.78rem;
-		font-weight: 800;
-	}
-
+	.timeline-ending { position: relative; z-index: 2; display: flex; width: max-content; align-items: center; gap: 0.45rem; margin: 0 auto; padding: 0.48rem 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+	.timeline-ending :global(svg) { color: var(--archive-accent); }
+	.archive-empty { padding: 2.75rem 1.25rem; border-style: dashed; border-color: color-mix(in oklch, var(--primary) 28%, transparent); text-align: center; }
+	.archive-empty > :global(svg) { color: var(--archive-accent); font-size: 2.8rem; }
+	.archive-empty h2 { margin: 0.5rem 0 0; color: var(--deep-text); font-size: 1.2rem; }
+	.archive-empty p { margin: 0.3rem 0 0.9rem; color: var(--muted); font-size: 0.82rem; }
+	.archive-empty button { padding: 0.55rem 1rem; border-radius: 0.65rem; background: var(--primary); color: #fff; font-size: 0.78rem; font-weight: 800; cursor: pointer; }
 	@media (max-width: 767px) {
-		.archive-page {
-			gap: 0.75rem;
-		}
-
-		.archive-hero {
-			padding: 2.2rem 1rem 1.5rem;
-		}
-
-		.archive-overview {
-			gap: 0.35rem;
-		}
-
-		.archive-overview span {
-			padding: 0.4rem 0.58rem;
-			font-size: 0.65rem;
-		}
-
-		.archive-toolbar {
-			padding: 0.75rem;
-		}
-
+		.archive-page { gap: 0.65rem; padding-bottom: 2rem; }
+		.archive-hero { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; padding: 0.9rem 0.95rem; }
+		.archive-overview { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 0.45rem; gap: 0.35rem; }
+		.archive-overview span { padding: 0.28rem 0.56rem; font-size: 0.68rem; }
+		.archive-toolbar { grid-template-columns: minmax(0, 1fr); gap: 0.55rem; padding: 0.7rem 0.75rem; }
 		.archive-filter-row {
+			grid-row: auto;
 			flex-wrap: nowrap;
-			margin-inline: -0.75rem;
-			padding: 0.75rem 0.75rem 0.15rem;
 			overflow-x: auto;
-			scrollbar-width: none;
+			overscroll-behavior-x: contain;
+			padding: 0.16rem 1.75rem 0.4rem 0.16rem;
+			mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 1.75rem), transparent);
+			-webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 1.75rem), transparent);
+			scrollbar-width: thin;
+			scrollbar-color: color-mix(in oklch, var(--primary) 35%, transparent) transparent;
 		}
-
-		.archive-filter-row::-webkit-scrollbar {
-			display: none;
-		}
-
-		.archive-filter-row button {
-			flex: none;
-		}
-
-		.year-marker {
-			margin-left: 0;
-		}
-
-		.year-posts::before {
-			left: 0.55rem;
-		}
-
-		.timeline-entry,
-		.timeline-entry.timeline-left {
-			min-height: 0;
-			justify-content: flex-start;
-			padding: 0 0 1rem 2rem;
-		}
-
-		.timeline-dot {
-			top: 5.3rem;
-			left: 0.55rem;
-		}
-
-		.timeline-cover {
-			height: 9.5rem;
-		}
-
-		.timeline-ending {
-			margin-left: 0;
-		}
+		.archive-filter-row::-webkit-scrollbar { height: 3px; }
+		.archive-filter-row::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in oklch, var(--primary) 35%, transparent); }
+		.archive-filter-row button { flex: none; min-height: 36px; }
+		.archive-result-line { grid-column: 1; grid-row: auto; flex-wrap: wrap; justify-content: space-between; white-space: normal; padding-top: 0.45rem; border-top: 1px dashed var(--border); }
+		.year-marker, .timeline-ending { margin-left: 0; }
+		.year-posts::before { left: 0.65rem; }
+		.timeline-entry, .timeline-entry.timeline-left, .timeline-entry + .timeline-entry { margin-top: 0; justify-content: flex-start; padding: 0 0 0.85rem 1.65rem; }
+		.timeline-dot { top: 1.15rem; left: 0.65rem; width: 0.82rem; height: 0.82rem; }
+		.timeline-content { padding: 0.6rem 0.8rem 0.7rem; }
 	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.timeline-card,
-		.timeline-cover img,
-		.timeline-arrow,
-		.archive-filter-row button {
-			transition: none;
-		}
+		.archive-search, .archive-filter-row button, .timeline-card, .timeline-arrow { transition: none; }
+		.archive-filter-row button:hover, .timeline-card:hover, .timeline-card:hover .timeline-arrow { transform: none; }
 	}
 </style>

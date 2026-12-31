@@ -1,340 +1,189 @@
 <script lang="ts">
-import Icon from "@iconify/svelte";
+import Icon from "@utils/ui-icon";
 import { onMount } from "svelte";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
 import { navigateToPage } from "../utils/navigation-utils";
 import { panelManager } from "../utils/panel-manager.js";
 
-let tocItems: Array<{
-	id: string;
-	text: string;
-	level: number;
-	badge?: string;
-}> = [];
-let postItems: Array<{
-	title: string;
-	url: string;
-	pinned?: boolean;
-}> = [];
+type TocItem = { id: string; text: string; level: number; badge?: string };
+type PostItem = { title: string; url: string; pinned?: boolean };
+type SiteWindow = Window & {
+	mobileTOCInit?: () => void;
+	siteConfig?: { toc?: { useJapaneseBadge?: boolean; depth?: number } };
+};
+
+const PANEL_ID = "mobile-toc-panel";
+const JAPANESE_BADGES = "アイウエオカキクケコサシスセソタチツテト";
+const INIT_EVENTS = ["swup:page:view", "mizuki:page:loaded"] as const;
+
+let tocItems: TocItem[] = [];
+let postItems: PostItem[] = [];
 let activeId = "";
-let observer: IntersectionObserver;
 let isHomePage = false;
-let swupReady = false;
-let useJapaneseBadge = false;
-let tocDepth = 3;
 let homePanelTitle = i18n(I18nKey.postList);
+let headingEls: HTMLElement[] = [];
+let panelOpen = false;
+let initRaf = 0;
+let scrollRaf = 0;
 
+const isPanelOpen = () =>
+	document.getElementById(PANEL_ID)?.classList.contains("float-panel-closed") === false;
+const getScrollOffset = () =>
+	Math.max(72, (document.getElementById("navbar-wrapper")?.getBoundingClientRect().bottom || 0) + 12);
+const setPanelVisibility = (show: boolean) => panelManager.togglePanel(PANEL_ID, show);
 const togglePanel = async () => {
-	await panelManager.togglePanel("mobile-toc-panel");
-};
-
-const setPanelVisibility = async (show: boolean): Promise<void> => {
-	await panelManager.togglePanel("mobile-toc-panel", show);
-};
-
-const generateTOC = () => {
-	// 获取配置
-	useJapaneseBadge = (window as any).siteConfig?.toc?.useJapaneseBadge || false;
-	tocDepth = (window as any).siteConfig?.toc?.depth || 3;
-
-	const headings = document.querySelectorAll("h1, h2, h3, h4, h5, h6");
-	const items: Array<{
-		id: string;
-		text: string;
-		level: number;
-		badge?: string;
-	}> = [];
-	const japaneseHiragana = [
-		"ア",
-		"イ",
-		"ウ",
-		"エ",
-		"オ",
-		"カ",
-		"キ",
-		"ク",
-		"ケ",
-		"コ",
-		"サ",
-		"シ",
-		"ス",
-		"セ",
-		"ソ",
-		"タ",
-		"チ",
-		"ツ",
-		"テ",
-		"ト",
-	];
-	let h1Count = 0;
-
-	headings.forEach((heading) => {
-		if (heading.id) {
-			const level = Number.parseInt(heading.tagName.charAt(1), 10);
-
-			// 根据depth配置过滤标题
-			if (level > tocDepth) {
-				return;
-			}
-
-			const text = (heading.textContent || "").replace(/#+\s*$/, "");
-			let badge = "";
-
-			// 只为H1标题生成badge
-			if (level === 1) {
-				h1Count++;
-				if (useJapaneseBadge && h1Count - 1 < japaneseHiragana.length) {
-					badge = japaneseHiragana[h1Count - 1];
-				} else {
-					badge = h1Count.toString();
-				}
-			}
-
-			items.push({ id: heading.id, text, level, badge });
-		}
-	});
-
-	tocItems = items;
-};
-
-const generatePostList = () => {
-	const listContainer = document.getElementById("post-list-container");
-	homePanelTitle =
-		listContainer?.getAttribute("data-mobile-list-title") ||
-		i18n(I18nKey.postList);
-
-	// 查找所有文章卡片
-	const postCards = document.querySelectorAll("#post-list-container .card-base");
-	const items: Array<{
-		title: string;
-		url: string;
-		pinned?: boolean;
-	}> = [];
-
-	postCards.forEach((card) => {
-		// 查找标题链接
-		const titleLink = card.querySelector<HTMLAnchorElement>(
-			'a.post-card-title[href], a[href*="/posts/"].transition.group',
-		);
-		// 查找分类链接
-		// 查找置顶图标
-		const pinnedIcon = titleLink?.querySelector('svg[data-icon="mdi:pin"]');
-
-		if (titleLink) {
-			const href = titleLink.getAttribute("href");
-			const title = titleLink.textContent?.replace(/\s+/g, " ").trim() || "";
-			const pinned = !!pinnedIcon;
-
-			if (href && title) {
-				items.push({ title, url: href, pinned });
-			}
-		}
-	});
-
-	postItems = items;
-};
-
-const checkIsHomePage = () => {
-	const pathname = window.location.pathname;
-	// 检查是否为首页或首页的分页页面
-	// 分页格式：/, /2/, /3/, 等等
-	isHomePage =
-		pathname === "/" || pathname === "" || /^\/\d+\/?$/.test(pathname);
-};
-
-const scrollToHeading = async (id: string) => {
-	const element = document.getElementById(id);
-	if (element) {
-		await setPanelVisibility(false);
-		await new Promise<void>((resolve) =>
-			requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-		);
-
-		const navbar = document.getElementById("navbar-wrapper");
-		const navbarBottom = navbar?.getBoundingClientRect().bottom || 0;
-		const offset = Math.max(72, navbarBottom + 12);
-		const elementPosition =
-			element.getBoundingClientRect().top + window.scrollY - offset;
-
-		window.scrollTo({
-			top: Math.max(0, elementPosition),
-			behavior: "smooth",
-		});
-		history.replaceState(
-			history.state,
-			"",
-			`${window.location.pathname}${window.location.search}#${encodeURIComponent(id)}`,
-		);
-	}
-};
-
-const navigateToPost = (url: string) => {
-	// 关闭面板
-	setPanelVisibility(false);
-
-	// 使用统一的导航工具函数，实现无刷新跳转
-	navigateToPage(url);
+	await panelManager.togglePanel(PANEL_ID);
+	if (!isHomePage && isPanelOpen()) updateActiveHeading();
 };
 
 const updateActiveHeading = () => {
-	const headings = document.querySelectorAll("h1, h2, h3, h4, h5, h6");
-	const scrollTop = window.scrollY;
-	const offset = 100;
+	const threshold = getScrollOffset() + 8;
+	let current = "";
+	for (const el of headingEls) {
+		if (!el.isConnected) continue;
+		if (el.getBoundingClientRect().top <= threshold) current = el.id;
+		else break;
+	}
+	activeId = current;
+};
 
-	let currentActiveId = "";
-	headings.forEach((heading) => {
-		if (heading.id) {
-			const elementTop = (heading as HTMLElement).offsetTop - offset;
-			if (scrollTop >= elementTop) {
-				currentActiveId = heading.id;
-			}
+const generateTOC = () => {
+	const toc = (window as SiteWindow).siteConfig?.toc;
+	const useJapaneseBadge = Boolean(toc?.useJapaneseBadge);
+	const tocDepth = Number(toc?.depth) || 3;
+	const scope =
+		document.querySelector("#post-container .custom-md") ?? document.querySelector(".custom-md");
+	const items: TocItem[] = [];
+	const els: HTMLElement[] = [];
+	let h1Count = 0;
+	scope?.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6").forEach((el) => {
+		const level = Number.parseInt(el.tagName.charAt(1), 10);
+		if (!el.id || level > tocDepth || el.closest("[hidden], [aria-hidden=true]")) return;
+		const text = (el.textContent || "").replace(/#+\s*$/, "").trim();
+		let badge = "";
+		if (level === 1) {
+			h1Count++;
+			badge =
+				useJapaneseBadge && h1Count <= JAPANESE_BADGES.length
+					? JAPANESE_BADGES[h1Count - 1]
+					: String(h1Count);
 		}
+		els.push(el);
+		items.push({ id: el.id, text, level, badge });
 	});
-
-	activeId = currentActiveId;
+	headingEls = els;
+	tocItems = items;
+	postItems = [];
+	activeId = "";
 };
 
-const setupIntersectionObserver = () => {
-	const headings = document.querySelectorAll("h1, h2, h3, h4, h5, h6");
-
-	if (observer) {
-		observer.disconnect();
-	}
-
-	observer = new IntersectionObserver(
-		(entries) => {
-			entries.forEach((entry) => {
-				if (entry.isIntersecting) {
-					activeId = entry.target.id;
-				}
-			});
-		},
-		{
-			rootMargin: "-80px 0px -80% 0px",
-			threshold: 0,
-		},
-	);
-
-	headings.forEach((heading) => {
-		if (heading.id) {
-			observer.observe(heading);
+const generatePostList = (listContainer: Element | null, rpcList: Element | null) => {
+	homePanelTitle =
+		listContainer?.getAttribute("data-mobile-list-title") ||
+		rpcList?.getAttribute("data-mobile-list-title") ||
+		i18n(I18nKey.postList);
+	const items: PostItem[] = [];
+	const push = (url: string | null | undefined, raw: string | null | undefined, node: Element) => {
+		const title = raw?.replace(/\s+/g, " ").trim();
+		if (url && title) {
+			items.push({ title, url, pinned: Boolean(node.querySelector('[data-icon="mdi:pin"], .pinned-icon')) });
 		}
-	});
+	};
+	const cards = listContainer?.querySelectorAll<HTMLAnchorElement>("a.post-card-title[href]");
+	if (cards?.length) {
+		cards.forEach((link) => push(link.getAttribute("href"), link.textContent, link));
+	} else if (rpcList) {
+		rpcList.querySelectorAll<HTMLElement>(".rpc-link").forEach((el) => {
+			const anchor = el.matches("a[href]") ? el : el.querySelector<HTMLAnchorElement>("a[href]");
+			push(anchor?.getAttribute("href"), (el.querySelector(".rpc-title") ?? anchor)?.textContent, el);
+		});
+	}
+	postItems = items;
+	tocItems = [];
+	headingEls = [];
+	activeId = "";
 };
 
-let swupListenersRegistered = false;
-
-const setupSwupListeners = () => {
-	if (
-		typeof window !== "undefined" &&
-		(window as any).swup &&
-		!swupListenersRegistered
-	) {
-		const swup = (window as any).swup;
-
-		// 只监听页面视图事件，避免重复触发
-		swup.hooks.on("page:view", () => {
-			// 延迟执行，确保页面已完全加载
-			setTimeout(() => {
-				init();
-			}, 200);
-		});
-
-		swupListenersRegistered = true;
-		console.log("MobileTOC Swup listener registered");
-	} else if (!swupListenersRegistered) {
-		// 降级处理：监听普通页面切换事件
-		window.addEventListener("popstate", () => {
-			setTimeout(init, 200);
-		});
-		swupListenersRegistered = true;
-		console.log("MobileTOC fallback listener registered");
-	}
+const scrollToHeading = async (id: string) => {
+	const element = headingEls.find((el) => el.id === id && el.isConnected) ?? document.getElementById(id);
+	if (!element) return;
+	await setPanelVisibility(false);
+	await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+	const top = element.getBoundingClientRect().top + window.scrollY - getScrollOffset();
+	const behavior: ScrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+	window.scrollTo({ top: Math.max(0, top), behavior });
+	activeId = id;
+	history.replaceState(history.state, "", `${window.location.pathname}${window.location.search}#${encodeURIComponent(id)}`);
 };
 
-const checkSwupAvailability = () => {
-	if (typeof window !== "undefined") {
-		// 检查Swup是否已加载
-		swupReady = !!(window as any).swup;
-
-		// 如果Swup还未加载，监听其加载事件
-		if (!swupReady) {
-			const checkSwup = () => {
-				if ((window as any).swup) {
-					swupReady = true;
-					document.removeEventListener("swup:enable", checkSwup);
-					// Swup加载完成后设置监听器
-					setupSwupListeners();
-				}
-			};
-
-			// 监听Swup启用事件
-			document.addEventListener("swup:enable", checkSwup);
-
-			// 设置超时检查
-			setTimeout(() => {
-				if ((window as any).swup) {
-					swupReady = true;
-					document.removeEventListener("swup:enable", checkSwup);
-					// Swup加载完成后设置监听器
-					setupSwupListeners();
-				}
-			}, 1000);
-		} else {
-			// Swup已经加载，直接设置监听器
-			setupSwupListeners();
-		}
-	}
+const navigateToPost = (url: string) => {
+	void setPanelVisibility(false);
+	navigateToPage(url);
 };
 
 const init = () => {
-	checkIsHomePage();
-	checkSwupAvailability();
-	if (isHomePage) {
-		generatePostList();
-	} else {
+	const listContainer = document.getElementById("post-list-container");
+	const rpcList = document.querySelector(".rpc-list");
+	isHomePage =
+		!document.getElementById("post-container") &&
+		Boolean(listContainer || rpcList || /^\/(\d+\/?)?$/.test(window.location.pathname));
+	if (isHomePage) generatePostList(listContainer, rpcList);
+	else {
 		generateTOC();
-		setupIntersectionObserver();
-		updateActiveHeading();
+		if (isPanelOpen()) updateActiveHeading();
 	}
 };
 
+const scheduleInit = () => {
+	if (initRaf) return;
+	initRaf = requestAnimationFrame(() => { initRaf = 0; init(); });
+};
+const onScroll = () => {
+	if (isHomePage || !isPanelOpen() || scrollRaf) return;
+	scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; if (!isHomePage && isPanelOpen()) updateActiveHeading(); });
+};
+const onKeydown = async (event: KeyboardEvent) => {
+	if (event.isComposing || event.key !== "Escape" || !isPanelOpen()) return;
+	event.preventDefault();
+	// Return focus before the close animation. A later shortcut may already be opening search.
+	document.getElementById("mobile-toc-switch")?.focus({ preventScroll: true });
+	await setPanelVisibility(false);
+};
+
 onMount(() => {
-	// 延迟初始化，确保页面内容已加载
-	setTimeout(init, 100);
-
-	// 监听滚动事件作为备用
-	window.addEventListener("scroll", updateActiveHeading);
-
+	const controller = new AbortController();
+	const { signal } = controller;
+	const win = window as SiteWindow;
+	win.mobileTOCInit = scheduleInit;
+	const panel = document.getElementById(PANEL_ID);
+	const state = new MutationObserver(() => { panelOpen = isPanelOpen(); });
+	if (panel) state.observe(panel, { attributes: true, attributeFilter: ["class"] });
+	document.addEventListener("reading-layout-change", onScroll, { signal });
+	for (const evt of INIT_EVENTS) document.addEventListener(evt, scheduleInit, { signal });
+	window.addEventListener("popstate", scheduleInit, { signal });
+	window.addEventListener("scroll", onScroll, { passive: true, signal });
+	document.addEventListener("keydown", onKeydown, { signal });
+	scheduleInit();
 	return () => {
-		if (observer) {
-			observer.disconnect();
-		}
-		window.removeEventListener("scroll", updateActiveHeading);
-
-		// 清理Swup事件监听器
-		if (typeof window !== "undefined" && (window as any).swup) {
-			const swup = (window as any).swup;
-			swup.hooks.off("page:view");
-		}
-
-		// 清理popstate事件监听器
-		window.removeEventListener("popstate", init);
-		swupListenersRegistered = false;
+		controller.abort();
+		state.disconnect();
+		cancelAnimationFrame(initRaf);
+		cancelAnimationFrame(scrollRaf);
+		initRaf = scrollRaf = 0;
+		if (win.mobileTOCInit === scheduleInit) delete win.mobileTOCInit;
+		headingEls = [];
 	};
 });
-
-// 导出初始化函数供外部调用
-if (typeof window !== "undefined") {
-	(window as any).mobileTOCInit = init;
-}
 </script>
 
 <!-- TOC toggle button for mobile -->
 <button
 	on:click={togglePanel}
-	aria-label="Table of Contents"
+	aria-label={isHomePage ? homePanelTitle : i18n(I18nKey.tableOfContents)}
+	aria-controls="mobile-toc-panel"
+	aria-expanded={panelOpen}
+	class:empty={!tocItems.length && !postItems.length}
 	id="mobile-toc-switch"
 	class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90 lg:!hidden theme-switch-btn"
 >
@@ -351,7 +200,7 @@ if (typeof window !== "undefined") {
 		<h3 class="text-lg font-bold text-[var(--primary)]">{isHomePage ? homePanelTitle : i18n(I18nKey.tableOfContents)}</h3>
 		<button 
 			on:click={togglePanel}
-			aria-label="Close TOC"
+			aria-label="关闭目录"
 			class="btn-plain rounded-lg h-8 w-8 active:scale-90 theme-switch-btn"
 		>
 			<Icon icon="material-symbols:close" class="text-[1rem]" />
@@ -391,6 +240,7 @@ if (typeof window !== "undefined") {
 				{#each tocItems as item}
 					<button
 						on:click={() => scrollToHeading(item.id)}
+						data-id={item.id}
 						class="toc-item level-{item.level} {activeId === item.id ? 'active' : ''}"
 						class:active={activeId === item.id}
 					>
@@ -410,6 +260,9 @@ if (typeof window !== "undefined") {
 </div>
 
 <style>
+	#mobile-toc-switch.empty { display: none; }
+	#mobile-toc-panel :is(.toc-item, .post-item) { min-height: 42px; }
+	#mobile-toc-panel :is(.toc-item, .post-item):focus-visible { outline-offset: -2px; }
 	.mobile-toc-panel {
 		max-height: calc(100vh - 120px);
 		overflow-y: auto;

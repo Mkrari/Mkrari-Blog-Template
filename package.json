@@ -1,7 +1,7 @@
 {
 	"name": "mizuki",
 	"type": "module",
-	"version": "8.3.0",
+	"version": "8.3.1",
 	"scripts": {
 		"sync-content": "node scripts/sync-content.js",
 		"init-content": "node scripts/init-content-repo.js",
@@ -10,7 +10,8 @@
 		"dev": "astro dev",
 		"start": "astro dev",
 		"check": "astro check",
-		"validate": "pnpm run check && pnpm build",
+		"check:deps": "node scripts/check-dependency-floors.mjs",
+		"validate": "pnpm run check:deps && pnpm run check && pnpm build",
 		"build": "astro build && pagefind --site dist && node scripts/compress-fonts.js",
 		"submit": "node scripts/indexnow-submit.js",
 		"preview": "astro preview",
@@ -26,7 +27,7 @@
 	"dependencies": {
 		"@astrojs/check": "^0.9.10",
 		"@astrojs/markdown-remark": "7.3.10",
-		"@astrojs/rss": "^4.0.19",
+		"@astrojs/rss": "^4.0.20",
 		"@astrojs/sitemap": "^3.7.3",
 		"@astrojs/svelte": "9.1.6",
 		"@expressive-code/core": "^0.44.1",
@@ -54,7 +55,7 @@
 		"katex": "0.18.10",
 		"markdown-it": "^14.3.3",
 		"marked": "^16.4.2",
-		"node-html-parser": "^7.0.2",
+		"node-html-parser": "^9.1.0",
 		"overlayscrollbars": "^2.14.0",
 		"pagefind": "^1.5.2",
 		"qrcode": "^1.5.4",
@@ -85,13 +86,16 @@
 		"@types/markdown-it": "^14.1.2",
 		"@types/mdast": "^4.0.4",
 		"@types/qrcode": "^1.5.6",
-		"@types/sanitize-html": "^2.16.0",
+		"@types/sanitize-html": "^2.16.2",
 		"autoprefixer": "10.4.21",
 		"fontverter": "^2.0.0",
 		"postcss-import": "^16.1.1",
 		"postcss-nesting": "^13.0.2",
 		"prettier": "^3.8.1",
-		"subset-font": "^2.5.0"
+		"semver": "^7.8.6",
+		"subset-font": "^2.5.0",
+		"terser": "^5.51.4",
+		"yaml": "^2.8.3"
 	},
 	"packageManager": "pnpm@11.7.0"
 }

@@ -1,5 +1,11 @@
 # 更新日志
 
+## v8.3.1 — 2026-12-31
+
+- 更新 HTML、Markdown 和 SVG 的解析依赖，统一使用已修复的 domutils、parse5 和 css-what，移除旧版本副本。
+- 更新 Stylus 使用的 glob 和匹配器，以及 RSS、XML、semver 与 Terser 相关依赖，覆盖本轮 24 条 Dependabot 告警。保持 Astro 7.4.13 和 Twikoo 2.0.18 不变。
+- 新增 `pnpm run check:deps`。本地 `pnpm run validate` 和 CI 会检查锁文件中的每个副本，防止再次引入含有已知漏洞的旧版本。
+
 ## v8.3.0 — 2026-12-30
 
 - 保留全屏插画和打字机开场，首页增加精选封面与最近文章联动、随机阅读和主题入口，调整资料、创作日历、统计与公告的排列。

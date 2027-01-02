@@ -1,4 +1,5 @@
 ---
+import { trafficEnabled } from "../utils/traffic";
 import ConfigCarrier from "@components/ConfigCarrier.astro";
 import {
 	analyticsConfig,
@@ -1402,11 +1403,11 @@ function disableAnimation() {
 	import "../scripts/theme-optimizer.js";
 </script>
 
-<!-- 在静态部署中从 Umami 公共分享 API 动态刷新浏览量和访客数 -->
+<!-- Umami 仅作辅助分析，页面计数使用独立的 Supabase 统计。 -->
 {
-	umamiEnabled && umamiConfig.showStats && (
+	trafficEnabled && (
 		<script>
-			import "../scripts/umami-stats.js";
+			import "../scripts/blog-traffic.js";
 		</script>
 	)
 }

@@ -1,13 +1,13 @@
 ---
 import { Icon } from "astro-icon/components";
-import { siteConfig, umamiConfig } from "../../config";
+import { siteConfig } from "../../config";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
 import {
 	getSortedPosts,
 	getTagList,
 } from "../../utils/content-utils";
-import { getUmamiStats } from "../../utils/umami-stats";
+import { trafficEnabled } from "../../utils/traffic";
 import WidgetLayout from "./WidgetLayout.astro";
 
 interface Props {
@@ -23,10 +23,6 @@ const siteStartDate = siteConfig.siteStartDate || "2025-01-01";
 // 获取所有文章
 const posts = await getSortedPosts();
 const tags = await getTagList();
-const showUmamiStats = umamiConfig.enabled && umamiConfig.showStats;
-const umamiStats = showUmamiStats ? await getUmamiStats() : null;
-const pageviews = umamiStats?.pageviews ?? 0;
-const visits = umamiStats?.visits ?? 0;
 
 // 计算总字数
 let totalWords = 0;
@@ -116,7 +112,7 @@ const stats = [
 	style={style}
 >
 	<div class="flex flex-col gap-1">
-		{showUmamiStats && (
+		{trafficEnabled && (
 			<div class="site-traffic-row px-2 py-2">
 				<div class="site-traffic-heading">
 					<div class="text-[var(--primary)] text-xl shrink-0">
@@ -125,24 +121,22 @@ const stats = [
 					<span class="text-neutral-700 dark:text-neutral-300 font-medium text-sm">
 						访问统计
 					</span>
-					<span class="site-traffic-live"><i></i>实时更新</span>
+					<span class="site-traffic-live"><i></i><span data-traffic-status>读取中</span></span>
 				</div>
 				<div class="site-traffic-layers">
 					<div class="site-traffic-layer">
 						<span>{i18n(I18nKey.profileStatsPageViews)}</span>
 						<strong
-							data-umami-stats="site"
-							data-umami-stat="pageviews"
+							data-traffic="pageviews"
 							aria-live="polite"
-						>{pageviews}</strong>
+						>—</strong>
 					</div>
 					<div class="site-traffic-layer">
 						<span>{i18n(I18nKey.profileStatsVisits)}</span>
 						<strong
-							data-umami-stats="site"
-							data-umami-stat="visits"
+							data-traffic="visits"
 							aria-live="polite"
-						>{visits}</strong>
+						>—</strong>
 					</div>
 				</div>
 			</div>

@@ -1,10 +1,9 @@
 ---
 import { Icon } from "astro-icon/components";
-import { umamiConfig } from "../config";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
 import { formatDateToYYYYMMDD } from "../utils/date-utils";
-import { getUmamiStats } from "../utils/umami-stats";
+import { trafficEnabled } from "../utils/traffic";
 import { getTagDirectoryUrl } from "../utils/tag-directory";
 
 export interface Props {
@@ -38,14 +37,6 @@ const {
 	showWordCount = false, // 默认不显示字数统计
 } = Astro.props;
 
-const showUmamiStats =
-	!isHome && umamiConfig.enabled && umamiConfig.showStats && !!path;
-const pageStats = showUmamiStats
-	? await getUmamiStats(path)
-	: null;
-const pageStatsText = pageStats
-	? `浏览量 ${pageStats.pageviews} · 访客 ${pageStats.visitors}`
-	: "统计不可用";
 ---
 
 <div class:list={["flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2", className]}>
@@ -101,20 +92,16 @@ const pageStatsText = pageStats
         </div>
     )}
 
-    {showUmamiStats && (
+    {trafficEnabled && !isHome && path && (
         <div class="flex items-center">
             <div class="meta-icon">
                 <Icon name="material-symbols:visibility-outline-rounded" class="text-xl"></Icon>
             </div>
             <span
                 class="text-50 text-sm font-medium"
-                data-umami-stats="page"
-                data-umami-path={path}
-                data-pageviews-label="浏览量"
-                data-secondary-label="访客"
-                data-secondary-stat="visitors"
+                data-traffic-post={path}
                 aria-live="polite"
-            >{pageStatsText}</span>
+            >浏览量 <span data-traffic="article">—</span></span>
         </div>
     )}
 </div>

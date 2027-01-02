@@ -16,6 +16,14 @@ pnpm-debug.log*
 # environment variables
 .env
 .env.production
+.env.*
+!.env.example
+*.json.gz
+*.traffic-private.sql
+traffic.key
+*BlogBackups/
+twikoo-comment*.json
+twikoo-counter*.json
 
 # content repository (independent mode)
 /content/
